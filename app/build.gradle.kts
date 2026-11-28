@@ -5,7 +5,7 @@ plugins {
 }
 
 android { namespace = "app.fittok.mobile"; compileSdk = 35
-    defaultConfig { applicationId = "app.fittok.mobile"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.0"; buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("fittokApiBaseUrl").orElse("https://fittok-server.onrender.com/api/").get()}\"") }
+    defaultConfig { applicationId = "app.fittok.mobile"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.0"; buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("fittokApiBaseUrl").orElse("https://fittok-server.onrender.com/api/").get()}\""); buildConfigField("String", "SOCKET_BASE_URL", "\"${providers.gradleProperty("fittokSocketUrl").orElse("https://fittok-server.onrender.com").get()}\"") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
@@ -29,6 +29,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("io.socket:socket.io-client:2.1.0")
+    implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.media3:media3-common:1.9.0")
     implementation("androidx.media3:media3-transformer:1.9.0")
     implementation("androidx.media3:media3-effect:1.9.0")

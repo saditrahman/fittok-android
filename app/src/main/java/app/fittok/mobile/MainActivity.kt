@@ -1,6 +1,8 @@
 package app.fittok.mobile
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +51,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -69,6 +73,7 @@ import coil.compose.SubcomposeAsyncImage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import io.socket.emitter.Emitter
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -86,7 +91,7 @@ private val FitTokColors = lightColorScheme(primary = Ink, onPrimary = Color.Whi
 data class FoodEntry(val id: String, val meal: String, val mealKey: String, val name: String, val calories: Int, val protein: Int, val imageUrl: String)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { FitTokApp() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42); setContent { FitTokApp() } }
 }
 
 @Composable
@@ -122,7 +127,16 @@ fun FitTokApp() {
             })
             return@MaterialTheme
         }
-        Scaffold(containerColor = Cream, topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) }, bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") }); NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Calories") }); NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.PersonOutline, null) }, label = { Text("Profile") }); NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("Create") }); NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Default.DirectionsRun, null) }, label = { Text("Workout") }) } }) { padding ->
+        LaunchedEffect(token) { token?.let { SocketManager.connect(it) } }
+        DisposableEffect(token) {
+            val callListener = Emitter.Listener { args ->
+                val from = (args.firstOrNull() as? org.json.JSONObject)?.optString("fromUserId", "someone") ?: "someone"
+                CallForegroundService.start(context, "Incoming FitTok call from $from")
+            }
+            token?.let { SocketManager.current()?.on("incoming_call", callListener) }
+            onDispose { SocketManager.current()?.off("incoming_call", callListener) }
+        }
+        Scaffold(containerColor = Cream, topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) }, bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") }); NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Calories") }); NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.PersonOutline, null) }, label = { Text("Profile") }); NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("Create") }); NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Default.DirectionsRun, null) }, label = { Text("Workout") }); NavigationBarItem(selected = selectedTab == 5, onClick = { selectedTab = 5 }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("Connect") }) } }) { padding ->
             when (selectedTab) {
                 0 -> HomeScreen(padding, username, onCalories = { selectedTab = 1 })
                 1 -> CaloriesScreen(padding, entries, loading, message, onAdd = { meal, food -> token?.let { current -> scope.launch { loading = true; try { applyLog(ApiClient.service.addFood("Bearer $current", date, meal, food)); message = "Food saved to your account" } catch (error: Exception) { message = "Could not save food: ${error.message ?: "check your connection"}" } finally { loading = false } } } }, onDelete = { entry -> token?.let { current -> scope.launch { loading = true; try { if (entry.id.startsWith("local-")) entries.remove(entry) else applyLog(ApiClient.service.deleteFood("Bearer $current", date, entry.mealKey, entry.id)); message = "Food removed" } catch (error: Exception) { message = "Could not remove food: ${error.message ?: "check your connection"}" } finally { loading = false } } } })
@@ -130,7 +144,8 @@ fun FitTokApp() {
                 3 -> VideoEditorScreen(padding, onExported = { file, edit, title ->
                     token?.let { current -> scope.launch { loading = true; message = "Uploading edited video…"; try { val fields = mapOf("title" to title.toRequestBody("text/plain".toMediaType()), "category" to "General".toRequestBody("text/plain".toMediaType()), "visibility" to "public".toRequestBody("text/plain".toMediaType()), "trimStart" to edit.trimStartSeconds.toString().toRequestBody("text/plain".toMediaType()), "trimEnd" to edit.trimEndSeconds.toString().toRequestBody("text/plain".toMediaType()), "muted" to edit.muted.toString().toRequestBody("text/plain".toMediaType()), "playbackRate" to edit.playbackRate.toString().toRequestBody("text/plain".toMediaType())); val part = MultipartBody.Part.createFormData("video", file.name, file.asRequestBody("video/mp4".toMediaType())); ApiClient.service.uploadVideo("Bearer $current", part, fields); message = "Video uploaded successfully" } catch (error: Exception) { message = "Upload failed: ${error.message ?: "check your connection"}" } finally { loading = false; file.delete() } } }
                 });
-                else -> WorkoutScreen(padding, token!!, username)
+                4 -> WorkoutScreen(padding, token!!, username)
+                else -> CollaborateScreen(padding, token!!, username)
             }
         }
     }
