@@ -89,7 +89,7 @@ fun CollaborateScreen(padding: PaddingValues, token: String, username: String) {
 }
 
 @Composable
-private fun VideoCallScreen(socket: Socket, target: String, conversation: String, incomingOffer: JSONObject?, onClose: () -> Unit) {
+fun VideoCallScreen(socket: Socket, target: String, conversation: String, incomingOffer: JSONObject?, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var ready by remember { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { ready = true }

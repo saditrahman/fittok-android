@@ -98,6 +98,7 @@ interface FitTokApi {
     @GET("users/{id}/connections") suspend fun connections(@Path("id") id: String): ConnectionsResponse
     @POST("users/{id}/follow") suspend fun followUser(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Boolean>
     @POST("users/{id}/block") suspend fun blockUser(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @POST("users/{id}/report") suspend fun reportUser(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): Map<String, String>
     @GET("users/me/blocked") suspend fun blockedUsers(@retrofit2.http.Header("Authorization") auth: String): List<ApiUser>
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
     @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
@@ -118,6 +119,7 @@ interface FitTokApi {
     @POST("videos/{id}/like") suspend fun likeVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
     @GET("videos/{id}/likes") suspend fun videoLikes(@retrofit2.http.Header("Authorization") auth: String? = null, @Path("id") id: String): VideoLikesResponse
     @DELETE("videos/{id}") suspend fun deleteVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
+    @POST("videos/{id}/report") suspend fun reportVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): Map<String, String>
     @retrofit2.http.Multipart @POST("videos/upload-slideshow") suspend fun uploadSlideshow(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>, @retrofit2.http.Part photos: List<MultipartBody.Part>): VideoPost
     @GET("notifications") suspend fun notifications(@retrofit2.http.Header("Authorization") auth: String): List<NotificationApi>
     @GET("notifications/unread-count") suspend fun unreadNotificationCount(@retrofit2.http.Header("Authorization") auth: String): UnreadCountResponse
@@ -143,7 +145,7 @@ class Session(context: Context) {
     private val prefs = context.getSharedPreferences("fittok_session", Context.MODE_PRIVATE)
     val token: String? get() = prefs.getString("token", null)
     val username: String get() = prefs.getString("username", "Sam") ?: "Sam"
-    fun save(auth: AuthResponse) { prefs.edit().putString("token", auth.token).putString("username", auth.user?.displayName?.ifBlank { auth.user.username } ?: "Sam").apply() }
+    fun save(auth: AuthResponse) { prefs.edit().putString("token", auth.token).putString("username", auth.user?.username?.ifBlank { auth.user.displayName } ?: "Sam").apply() }
     fun updateUser(user: ApiUser) { prefs.edit().putString("username", user.displayName.ifBlank { user.username }).apply() }
     fun clear() { prefs.edit().clear().apply() }
 }

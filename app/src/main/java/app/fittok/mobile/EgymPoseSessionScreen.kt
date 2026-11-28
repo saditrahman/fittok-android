@@ -86,6 +86,8 @@ fun EgymPoseSessionScreen(padding: androidx.compose.foundation.layout.PaddingVal
     var capture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var videoFile by remember { mutableStateOf<File?>(null) }
+    var exercise by remember { mutableStateOf("Squats") }
+    var sessionActive by remember { mutableStateOf(false) }
     var reps by remember { mutableIntStateOf(0) }
     var seconds by remember { mutableIntStateOf(0) }
     var isDown by remember { mutableStateOf(false) }
@@ -93,7 +95,7 @@ fun EgymPoseSessionScreen(padding: androidx.compose.foundation.layout.PaddingVal
     var status by remember { mutableStateOf("Preparing camera…") }
     var showExport by remember { mutableStateOf(false) }
 
-    LaunchedEffect(recording) { while (recording != null) { kotlinx.coroutines.delay(1000); seconds++ } }
+    LaunchedEffect(sessionActive) { while (sessionActive) { kotlinx.coroutines.delay(1000); seconds++ } }
     LaunchedEffect(Unit) {
         val provider = ProcessCameraProvider.getInstance(context).get()
         val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
@@ -103,12 +105,22 @@ fun EgymPoseSessionScreen(padding: androidx.compose.foundation.layout.PaddingVal
             if (image == null || !processing.compareAndSet(false, true)) { proxy.close(); return@setAnalyzer }
             val input = InputImage.fromMediaImage(image, proxy.imageInfo.rotationDegrees)
             detector.process(input).addOnSuccessListener { pose ->
-                val left = pose.getPoseLandmark(PoseLandmark.LEFT_HIP) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_HIP)
-                val knee = pose.getPoseLandmark(PoseLandmark.LEFT_KNEE) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_KNEE)
-                val ankle = pose.getPoseLandmark(PoseLandmark.LEFT_ANKLE) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_ANKLE)
-                if (left != null && knee != null && ankle != null) {
-                    val angle = jointAngle(left.position.x, left.position.y, knee.position.x, knee.position.y, ankle.position.x, ankle.position.y)
-                    main.post { if (angle < 105) isDown = true else if (angle > 160 && isDown) { reps++; isDown = false } }
+                if (exercise == "Shoulder press") {
+                    val shoulder = pose.getPoseLandmark(PoseLandmark.LEFT_SHOULDER) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_SHOULDER)
+                    val elbow = pose.getPoseLandmark(PoseLandmark.LEFT_ELBOW) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_ELBOW)
+                    val wrist = pose.getPoseLandmark(PoseLandmark.LEFT_WRIST) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_WRIST)
+                    if (shoulder != null && elbow != null && wrist != null) {
+                        val angle = jointAngle(shoulder.position.x, shoulder.position.y, elbow.position.x, elbow.position.y, wrist.position.x, wrist.position.y)
+                        main.post { if (angle < 90) isDown = true else if (angle > 155 && isDown) { reps++; isDown = false } }
+                    }
+                } else {
+                    val hip = pose.getPoseLandmark(PoseLandmark.LEFT_HIP) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_HIP)
+                    val knee = pose.getPoseLandmark(PoseLandmark.LEFT_KNEE) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_KNEE)
+                    val ankle = pose.getPoseLandmark(PoseLandmark.LEFT_ANKLE) ?: pose.getPoseLandmark(PoseLandmark.RIGHT_ANKLE)
+                    if (hip != null && knee != null && ankle != null) {
+                        val angle = jointAngle(hip.position.x, hip.position.y, knee.position.x, knee.position.y, ankle.position.x, ankle.position.y)
+                        main.post { if (angle < 105) isDown = true else if (angle > 160 && isDown) { reps++; isDown = false } }
+                    }
                 }
             }.addOnCompleteListener { proxy.close(); processing.set(false) }
         }
@@ -124,13 +136,16 @@ fun EgymPoseSessionScreen(padding: androidx.compose.foundation.layout.PaddingVal
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { TextButton(onClick = onBack) { Text("← eGYM") }; Text("Pose session", fontSize = 24.sp, color = PoseInk) }
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(400.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = if (recording == null) PoseMint else PoseLime), modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) { Column { Text("Squat reps", fontSize = 14.sp); Text(reps.toString(), fontSize = 40.sp, color = PoseInk) }; Column { Text("Time", fontSize = 14.sp); Text(formatPoseTime(seconds), fontSize = 24.sp, color = PoseInk) } } }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) { listOf("Squats", "Lunges", "Shoulder press").forEach { value -> androidx.compose.material3.FilterChip(selected = exercise == value, onClick = { if (!sessionActive) exercise = value }, label = { Text(value) }) } }
+        Card(colors = CardDefaults.cardColors(containerColor = if (!sessionActive) PoseMint else PoseLime), modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) { Column { Text("$exercise reps", fontSize = 14.sp); Text(reps.toString(), fontSize = 40.sp, color = PoseInk) }; Column { Text("Time", fontSize = 14.sp); Text(formatPoseTime(seconds), fontSize = 24.sp, color = PoseInk) } } }
         Text(status, color = PoseInk.copy(alpha = .7f), fontSize = 12.sp)
+        Button(enabled = !sessionActive, onClick = { sessionActive = true; reps = 0; seconds = 0; isDown = false; status = "$exercise session active · keep your full body visible" }, colors = ButtonDefaults.buttonColors(containerColor = PoseInk), modifier = Modifier.fillMaxWidth()) { Text("Start pose tracking") }
+        OutlinedButton(enabled = sessionActive, onClick = { sessionActive = false; status = "Session paused · review your reps before saving" }, modifier = Modifier.fillMaxWidth()) { Text("Stop pose tracking") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(enabled = capture != null && recording == null, onClick = { val file = File.createTempFile("fittok-egym-", ".mp4", context.cacheDir); videoFile = file; reps = 0; seconds = 0; startedAt = System.currentTimeMillis(); val output = FileOutputOptions.Builder(file).build(); recording = capture?.output?.prepareRecording(context, output)?.withAudioEnabled()?.start(ContextCompat.getMainExecutor(context)) { event -> if (event is VideoRecordEvent.Finalize) { status = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) "Recording saved" else "Recording failed"; showExport = event.error == VideoRecordEvent.Finalize.ERROR_NONE } } }, colors = ButtonDefaults.buttonColors(containerColor = PoseInk), modifier = Modifier.weight(1f)) { Icon(Icons.Default.CameraAlt, null); Text(" Record") }
+            Button(enabled = capture != null && sessionActive && recording == null, onClick = { val file = File.createTempFile("fittok-egym-", ".mp4", context.cacheDir); videoFile = file; startedAt = System.currentTimeMillis(); val output = FileOutputOptions.Builder(file).build(); recording = capture?.output?.prepareRecording(context, output)?.withAudioEnabled()?.start(ContextCompat.getMainExecutor(context)) { event -> if (event is VideoRecordEvent.Finalize) { status = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) "Recording saved" else "Recording failed"; showExport = event.error == VideoRecordEvent.Finalize.ERROR_NONE } } }, colors = ButtonDefaults.buttonColors(containerColor = PoseInk), modifier = Modifier.weight(1f)) { Icon(Icons.Default.CameraAlt, null); Text(" Record optional") }
             Button(enabled = recording != null, onClick = { recording?.stop(); recording = null }, colors = ButtonDefaults.buttonColors(containerColor = PoseCoral), modifier = Modifier.weight(1f)) { Icon(Icons.Default.Stop, null); Text(" Stop") }
         }
-        OutlinedButton(onClick = { scope.launch { runCatching { ApiClient.service.saveEgym("Bearer $token", EgymSessionRequest(listOf(EgymExercise("Squats", reps)), reps, 1, seconds, "Squats", "Pose-estimated session")); status = "eGYM record saved" }.onFailure { status = "Could not save eGYM record" } } }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FitnessCenter, null); Text(" Save workout record") }
+        OutlinedButton(enabled = !sessionActive && reps > 0 && seconds > 0, onClick = { scope.launch { runCatching { ApiClient.service.saveEgym("Bearer $token", EgymSessionRequest(listOf(EgymExercise(exercise, reps)), reps, 1, seconds, exercise, "Pose-estimated session")); status = "eGYM record saved" }.onFailure { status = "Could not save eGYM record" } } }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FitnessCenter, null); Text(" Save pose-estimated workout") }
     }
     if (showExport) AlertDialog(onDismissRequest = { showExport = false }, title = { Text("Session video ready") }, text = { Text("Your pose session was recorded with $reps squat reps. Export it or share it now.") }, confirmButton = { TextButton(onClick = { videoFile?.let { shareVideo(context, it) }; showExport = false }) { Text("Export / share") } }, dismissButton = { TextButton(onClick = { showExport = false }) { Text("Later") } })
 }
