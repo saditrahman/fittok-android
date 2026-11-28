@@ -5,7 +5,7 @@ plugins {
 }
 
 android { namespace = "app.fittok.mobile"; compileSdk = 35
-    defaultConfig { applicationId = "app.fittok.mobile"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.0"; buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("fittokApiBaseUrl").orElse("https://fittok-server.onrender.com/api/").get()}\""); buildConfigField("String", "SOCKET_BASE_URL", "\"${providers.gradleProperty("fittokSocketUrl").orElse("https://fittok-server.onrender.com").get()}\"") }
+    defaultConfig { applicationId = "app.fittok.mobile"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.0"; buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("fittokApiBaseUrl").orElse("https://fittok-server.onrender.com/api/").get()}\""); buildConfigField("String", "SOCKET_BASE_URL", "\"${providers.gradleProperty("fittokSocketUrl").orElse("https://fittok-server.onrender.com").get()}\""); buildConfigField("String", "FIREBASE_API_KEY", "\"${providers.gradleProperty("fittokFirebaseApiKey").orElse("").get()}\""); buildConfigField("String", "FIREBASE_APP_ID", "\"${providers.gradleProperty("fittokFirebaseAppId").orElse("").get()}\""); buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${providers.gradleProperty("fittokFirebaseProjectId").orElse("").get()}\""); buildConfigField("String", "FIREBASE_SENDER_ID", "\"${providers.gradleProperty("fittokFirebaseSenderId").orElse("").get()}\"") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }

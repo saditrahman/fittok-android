@@ -91,7 +91,7 @@ private val FitTokColors = lightColorScheme(primary = Ink, onPrimary = Color.Whi
 data class FoodEntry(val id: String, val meal: String, val mealKey: String, val name: String, val calories: Int, val protein: Int, val imageUrl: String)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42); setContent { FitTokApp() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); FirebaseBootstrap.initialize(this); if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42); setContent { FitTokApp() } }
 }
 
 @Composable
