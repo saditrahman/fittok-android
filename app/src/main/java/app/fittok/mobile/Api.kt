@@ -72,6 +72,7 @@ interface FitTokApi {
     @GET("messages/conversations/{id}/messages") suspend fun messages(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): List<MessageApi>
     @POST("messages/conversations/{id}/messages") suspend fun sendMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): MessageApi
     @GET("messages/gifs") suspend fun gifs(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String = "fitness"): GifResponse
+    @retrofit2.http.Multipart @POST("messages/media/audio") suspend fun uploadMessageAudio(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part audio: MultipartBody.Part): Map<String, String>
     @GET("users/{username}") suspend fun profile(@retrofit2.http.Header("Authorization") auth: String, @Path("username") username: String): Map<String, Any>
     @PUT("users/me/update") suspend fun updateProfile(@retrofit2.http.Header("Authorization") auth: String, @Body request: ProfileUpdateRequest): Map<String, ApiUser>
     @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
