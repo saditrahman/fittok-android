@@ -32,6 +32,7 @@ data class ForgotPasswordRequest(val email: String)
 data class ResetPasswordRequest(val email: String, val code: String, val newPassword: String)
 data class ProfileUpdateRequest(val displayName: String, val bio: String)
 data class VideoPost(val _id: String = "", val title: String = "", val description: String = "", val videoUrl: String = "", val thumbnail: String = "", val author: ApiUser? = null, val likes: List<String> = emptyList(), val views: Int = 0, val createdAt: String? = null)
+data class PublicProfileResponse(val user: ApiUser? = null, val videos: List<VideoPost> = emptyList())
 data class ConversationApi(val _id: String = "", val participants: List<ApiUser> = emptyList(), val lastMessage: MessageApi? = null, val unread: Int = 0)
 data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val mediaUrl: String = "", val sender: ApiUser? = null, val createdAt: String? = null)
 data class EgymExercise(val exercise: String, val reps: Int)
@@ -80,7 +81,7 @@ interface FitTokApi {
     @POST("messages/conversations/{id}/messages") suspend fun sendMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): MessageApi
     @GET("messages/gifs") suspend fun gifs(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String = "fitness"): GifResponse
     @retrofit2.http.Multipart @POST("messages/media/audio") suspend fun uploadMessageAudio(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part audio: MultipartBody.Part): Map<String, String>
-    @GET("users/{username}") suspend fun profile(@retrofit2.http.Header("Authorization") auth: String, @Path("username") username: String): Map<String, Any>
+    @GET("users/{username}") suspend fun profile(@retrofit2.http.Header("Authorization") auth: String, @Path("username") username: String): PublicProfileResponse
     @PUT("users/me/update") suspend fun updateProfile(@retrofit2.http.Header("Authorization") auth: String, @Body request: ProfileUpdateRequest): Map<String, ApiUser>
     @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
     @Multipart @POST("users/me/cover") suspend fun uploadCover(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part cover: MultipartBody.Part): Map<String, ApiUser>
