@@ -122,9 +122,9 @@ fun FitTokApp() {
 
     MaterialTheme(colorScheme = FitTokColors) {
         if (token == null) {
-            LoginScreen(loading = loading, error = message, onLogin = { email, password ->
+            AuthRootScreen(loading = loading, error = message, onLogin = { email, password ->
                 scope.launch { loading = true; message = ""; try { val auth = ApiClient.service.login(LoginRequest(email.trim(), password)); session.save(auth); token = auth.token; username = session.username } catch (error: Exception) { message = "Login failed: ${error.message ?: "check your details"}" } finally { loading = false } }
-            })
+            }, onRegistered = { auth -> session.save(auth); token = auth.token; username = session.username })
             return@MaterialTheme
         }
         LaunchedEffect(token) { token?.let { SocketManager.connect(it) } }
@@ -136,16 +136,18 @@ fun FitTokApp() {
             token?.let { SocketManager.current()?.on("incoming_call", callListener) }
             onDispose { SocketManager.current()?.off("incoming_call", callListener) }
         }
-        Scaffold(containerColor = Cream, topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) }, bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") }); NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Calories") }); NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.PersonOutline, null) }, label = { Text("Profile") }); NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("Create") }); NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Default.DirectionsRun, null) }, label = { Text("Workout") }); NavigationBarItem(selected = selectedTab == 5, onClick = { selectedTab = 5 }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("Connect") }) } }) { padding ->
+        Scaffold(containerColor = Cream, topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) }, bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Feed") }); NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Calories") }); NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("Chat") }); NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.PersonOutline, null) }, label = { Text("Profile") }); NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("Create") }); NavigationBarItem(selected = selectedTab == 5, onClick = { selectedTab = 5 }, icon = { Icon(Icons.Default.DirectionsRun, null) }, label = { Text("Run") }); NavigationBarItem(selected = selectedTab == 6, onClick = { selectedTab = 6 }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("Connect") }); NavigationBarItem(selected = selectedTab == 7, onClick = { selectedTab = 7 }, icon = { Icon(Icons.Default.LocalFireDepartment, null) }, label = { Text("eGYM") }) } }) { padding ->
             when (selectedTab) {
-                0 -> HomeScreen(padding, username, onCalories = { selectedTab = 1 })
+                0 -> FeedScreen(padding, token!!)
                 1 -> CaloriesScreen(padding, entries, loading, message, onAdd = { meal, food -> token?.let { current -> scope.launch { loading = true; try { applyLog(ApiClient.service.addFood("Bearer $current", date, meal, food)); message = "Food saved to your account" } catch (error: Exception) { message = "Could not save food: ${error.message ?: "check your connection"}" } finally { loading = false } } } }, onDelete = { entry -> token?.let { current -> scope.launch { loading = true; try { if (entry.id.startsWith("local-")) entries.remove(entry) else applyLog(ApiClient.service.deleteFood("Bearer $current", date, entry.mealKey, entry.id)); message = "Food removed" } catch (error: Exception) { message = "Could not remove food: ${error.message ?: "check your connection"}" } finally { loading = false } } } })
-                2 -> ProfileScreen(padding, username, onLogout = { session.clear(); token = null; entries.clear() })
-                3 -> VideoEditorScreen(padding, onExported = { file, edit, title ->
+                2 -> MessagesScreen(padding, token!!, username)
+                3 -> ProfileDetailsScreen(padding, token!!, username, onUpdated = { updated -> username = updated.displayName.ifBlank { updated.username }; session.updateUser(updated) })
+                4 -> VideoEditorScreen(padding, onExported = { file, edit, title ->
                     token?.let { current -> scope.launch { loading = true; message = "Uploading edited video…"; try { val fields = mapOf("title" to title.toRequestBody("text/plain".toMediaType()), "category" to "General".toRequestBody("text/plain".toMediaType()), "visibility" to "public".toRequestBody("text/plain".toMediaType()), "trimStart" to edit.trimStartSeconds.toString().toRequestBody("text/plain".toMediaType()), "trimEnd" to edit.trimEndSeconds.toString().toRequestBody("text/plain".toMediaType()), "muted" to edit.muted.toString().toRequestBody("text/plain".toMediaType()), "playbackRate" to edit.playbackRate.toString().toRequestBody("text/plain".toMediaType())); val part = MultipartBody.Part.createFormData("video", file.name, file.asRequestBody("video/mp4".toMediaType())); ApiClient.service.uploadVideo("Bearer $current", part, fields); message = "Video uploaded successfully" } catch (error: Exception) { message = "Upload failed: ${error.message ?: "check your connection"}" } finally { loading = false; file.delete() } } }
                 });
-                4 -> WorkoutScreen(padding, token!!, username)
-                else -> CollaborateScreen(padding, token!!, username)
+                5 -> WorkoutScreen(padding, token!!, username)
+                6 -> CollaborateScreen(padding, token!!, username)
+                else -> EgymScreen(padding, token!!)
             }
         }
     }

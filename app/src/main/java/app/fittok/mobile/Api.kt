@@ -9,10 +9,12 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Multipart
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-data class ApiUser(val username: String = "", val displayName: String = "", val email: String = "")
+data class ApiUser(val _id: String = "", val username: String = "", val displayName: String = "", val email: String = "", val bio: String = "", val avatar: String = "", val coverPhoto: String = "", val followers: List<String> = emptyList(), val following: List<String> = emptyList())
 data class AuthResponse(val token: String = "", val user: ApiUser? = null)
 data class ApiFoodEntry(val _id: String? = null, val name: String = "", val brand: String = "", val imageUrl: String = "", val calories: Double = 0.0, val protein: Double = 0.0, val carbs: Double = 0.0, val fat: Double = 0.0, val fiber: Double = 0.0, val sugar: Double = 0.0, val sodium: Double = 0.0, val servingSize: Double = 1.0, val servingUnit: String = "serving", val servings: Double = 1.0)
 data class CalorieLogResponse(val date: String = "", val breakfast: List<ApiFoodEntry> = emptyList(), val lunch: List<ApiFoodEntry> = emptyList(), val dinner: List<ApiFoodEntry> = emptyList(), val snacks: List<ApiFoodEntry> = emptyList(), val calorieGoal: Int = 2000)
@@ -23,9 +25,21 @@ data class JogSessionRequest(val steps: Int, val distanceKm: Double, val calorie
 data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null)
 data class SessionsResponse(val sessions: List<WorkoutSessionApi> = emptyList(), val total: Int = 0)
 data class PushTokenRequest(val token: String)
+data class RegisterRequest(val username: String, val email: String, val password: String, val displayName: String = "")
+data class ForgotPasswordRequest(val email: String)
+data class ResetPasswordRequest(val email: String, val code: String, val newPassword: String)
+data class ProfileUpdateRequest(val displayName: String, val bio: String)
+data class VideoPost(val _id: String = "", val title: String = "", val description: String = "", val videoUrl: String = "", val thumbnail: String = "", val author: ApiUser? = null, val likes: List<String> = emptyList(), val views: Int = 0, val createdAt: String? = null)
+data class ConversationApi(val _id: String = "", val participants: List<ApiUser> = emptyList(), val lastMessage: MessageApi? = null, val unread: Int = 0)
+data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val sender: ApiUser? = null, val createdAt: String? = null)
+data class EgymExercise(val exercise: String, val reps: Int)
+data class EgymSessionRequest(val exercises: List<EgymExercise>, val totalReps: Int, val totalExercises: Int, val durationSeconds: Int, val bestExercise: String = "", val notes: String = "")
 
 interface FitTokApi {
+    @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
+    @POST("auth/forgot-password") suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Map<String, String>
+    @POST("auth/reset-password") suspend fun resetPassword(@Body request: ResetPasswordRequest): Map<String, String>
     @GET("auth/me") suspend fun me(@retrofit2.http.Header("Authorization") auth: String): AuthResponse
     @GET("calories/{date}") suspend fun calories(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String): CalorieLogResponse
     @POST("calories/{date}/{meal}") suspend fun addFood(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Path("meal") meal: String, @Body request: FoodRequest): CalorieLogResponse
@@ -35,6 +49,16 @@ interface FitTokApi {
     @POST("workouts/jog-sessions") suspend fun saveJogSession(@retrofit2.http.Header("Authorization") auth: String, @Body request: JogSessionRequest): WorkoutSessionApi
     @GET("workouts/sessions") suspend fun workoutSessions(@retrofit2.http.Header("Authorization") auth: String, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): SessionsResponse
     @POST("auth/push-token") suspend fun registerPushToken(@retrofit2.http.Header("Authorization") auth: String, @Body request: PushTokenRequest): Map<String, String>
+    @GET("videos/feed") suspend fun feed(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): List<VideoPost>
+    @GET("messages/conversations") suspend fun conversations(@retrofit2.http.Header("Authorization") auth: String): List<ConversationApi>
+    @POST("messages/conversations") suspend fun createConversation(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): ConversationApi
+    @GET("messages/conversations/{id}/messages") suspend fun messages(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): List<MessageApi>
+    @POST("messages/conversations/{id}/messages") suspend fun sendMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): MessageApi
+    @GET("users/{username}") suspend fun profile(@retrofit2.http.Header("Authorization") auth: String, @Path("username") username: String): Map<String, Any>
+    @PUT("users/me/update") suspend fun updateProfile(@retrofit2.http.Header("Authorization") auth: String, @Body request: ProfileUpdateRequest): Map<String, ApiUser>
+    @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
+    @Multipart @POST("users/me/cover") suspend fun uploadCover(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part cover: MultipartBody.Part): Map<String, ApiUser>
+    @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
 }
 
 object ApiClient {
@@ -48,5 +72,6 @@ class Session(context: Context) {
     val token: String? get() = prefs.getString("token", null)
     val username: String get() = prefs.getString("username", "Sam") ?: "Sam"
     fun save(auth: AuthResponse) { prefs.edit().putString("token", auth.token).putString("username", auth.user?.displayName?.ifBlank { auth.user.username } ?: "Sam").apply() }
+    fun updateUser(user: ApiUser) { prefs.edit().putString("username", user.displayName.ifBlank { user.username }).apply() }
     fun clear() { prefs.edit().clear().apply() }
 }
