@@ -29,6 +29,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
     implementation("io.socket:socket.io-client:2.1.0")
     implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.media3:media3-common:1.9.0")

@@ -22,6 +22,7 @@ data class VideoResponse(val _id: String? = null, val title: String = "", val vi
 data class JogSessionRequest(val steps: Int, val distanceKm: Double, val caloriesBurned: Double, val durationSeconds: Int)
 data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null)
 data class SessionsResponse(val sessions: List<WorkoutSessionApi> = emptyList(), val total: Int = 0)
+data class PushTokenRequest(val token: String)
 
 interface FitTokApi {
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
@@ -33,6 +34,7 @@ interface FitTokApi {
     @POST("videos/upload") suspend fun uploadVideo(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part video: MultipartBody.Part, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>): VideoResponse
     @POST("workouts/jog-sessions") suspend fun saveJogSession(@retrofit2.http.Header("Authorization") auth: String, @Body request: JogSessionRequest): WorkoutSessionApi
     @GET("workouts/sessions") suspend fun workoutSessions(@retrofit2.http.Header("Authorization") auth: String, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): SessionsResponse
+    @POST("auth/push-token") suspend fun registerPushToken(@retrofit2.http.Header("Authorization") auth: String, @Body request: PushTokenRequest): Map<String, String>
 }
 
 object ApiClient {
