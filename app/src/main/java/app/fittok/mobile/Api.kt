@@ -42,11 +42,15 @@ data class WorkoutStatsApi(val summary: Map<String, Double> = emptyMap(), val to
 data class RecipeFeedResponse(val recipes: List<RecipeApi> = emptyList(), val total: Int = 0)
 data class SoundResponse(val sounds: List<SoundApi> = emptyList())
 data class FoodSearchResponse(val foods: List<ApiFoodEntry> = emptyList())
+data class ConnectionsResponse(val followers: List<ApiUser> = emptyList(), val following: List<ApiUser> = emptyList())
+data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
+data class ChangeUsernameRequest(val username: String, val currentPassword: String)
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
     @POST("auth/verify-email") suspend fun verifyEmail(@Body request: Map<String, String>): AuthResponse
     @POST("auth/resend-code") suspend fun resendCode(@Body request: Map<String, String>): Map<String, String>
+    @POST("auth/change-password") suspend fun changePassword(@retrofit2.http.Header("Authorization") auth: String, @Body request: ChangePasswordRequest): Map<String, String>
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
     @POST("auth/forgot-password") suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Map<String, String>
     @POST("auth/reset-password") suspend fun resetPassword(@Body request: ResetPasswordRequest): Map<String, String>
@@ -68,6 +72,10 @@ interface FitTokApi {
     @PUT("users/me/update") suspend fun updateProfile(@retrofit2.http.Header("Authorization") auth: String, @Body request: ProfileUpdateRequest): Map<String, ApiUser>
     @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
     @Multipart @POST("users/me/cover") suspend fun uploadCover(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part cover: MultipartBody.Part): Map<String, ApiUser>
+    @POST("users/me/change-username") suspend fun changeUsername(@retrofit2.http.Header("Authorization") auth: String, @Body request: ChangeUsernameRequest): Map<String, Any>
+    @POST("users/me/request-email-change") suspend fun requestEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, String>
+    @POST("users/me/confirm-email-change") suspend fun confirmEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, Any>
+    @GET("users/{id}/connections") suspend fun connections(@Path("id") id: String): ConnectionsResponse
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
     @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
     @POST("recipes/{id}/like") suspend fun likeRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
