@@ -31,7 +31,7 @@ private val ParityMint = Color(0xFFE2F4E9)
 fun MoreScreen(padding: PaddingValues, token: String, username: String) {
     var page by remember { mutableStateOf("menu") }
     when (page) {
-        "recipes" -> RecipeFeedScreen(padding, token, onBack = { page = "menu" })
+        "recipes" -> RecipeFeedScreen(padding, token, username, onBack = { page = "menu" })
         "search" -> SearchScreen(padding, token, onBack = { page = "menu" })
         "notifications" -> NotificationsScreen(padding, token, onBack = { page = "menu" })
         "history" -> WorkoutHistoryScreen(padding, token, onBack = { page = "menu" })
@@ -42,7 +42,7 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
 
 @Composable private fun MoreMenu(padding: PaddingValues, onSelect: (String) -> Unit) { Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("More FitTok", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk); Text("Explore the rest of the FitTok community.", color = ParityMuted); listOf("recipes" to "Recipes", "search" to "Search people and videos", "notifications" to "Notifications", "history" to "Workout history & stats", "sounds" to "Sounds").forEach { (key, label) -> Button(onClick = { onSelect(key) }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text(label) } } } }
 
-@Composable private fun RecipeFeedScreen(padding: PaddingValues, token: String, onBack: () -> Unit) {
+@Composable private fun RecipeFeedScreen(padding: PaddingValues, token: String, username: String, onBack: () -> Unit) {
     var recipes by remember { mutableStateOf(emptyList<RecipeApi>()) }
     var showCreate by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -61,7 +61,7 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
                     if (recipe.ingredients.isNotEmpty()) Text("Ingredients: ${recipe.ingredients.joinToString { "${it.quantity} ${it.unit} ${it.name}" }}", color = ParityMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     if (recipe.instructions.isNotEmpty()) Text("${recipe.instructions.size} preparation steps", color = ParityMuted, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) { TextButton(onClick = { scope.launch { runCatching { ApiClient.service.likeRecipe("Bearer $token", recipe._id) }; liked = !liked } }) { Text(if (liked) "♥ Liked" else "♡ Like") }; OutlinedTextField(comment, { comment = it }, label = { Text("Comment") }, modifier = Modifier.weight(1f), singleLine = true); TextButton(enabled = comment.isNotBlank(), onClick = { scope.launch { runCatching { ApiClient.service.commentRecipe("Bearer $token", recipe._id, mapOf("text" to comment)); comment = "" } } }) { Text("Post") } }
-                    if (recipe.author != null) Text("By @${recipe.author.username}", color = ParityMuted, fontSize = 12.sp)
+                    if (recipe.author != null) { Text("By @${recipe.author.username}", color = ParityMuted, fontSize = 12.sp); if (recipe.author.username == username || recipe.author.displayName == username) TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteRecipe("Bearer $token", recipe._id) }.onSuccess { reload() }.onFailure { status = "Could not delete recipe" } } }) { Text("Delete recipe", color = Color(0xFFFF765E)) } }
                     if (status.isNotBlank()) Text(status, color = ParityMuted, fontSize = 12.sp)
                 } }
             }
