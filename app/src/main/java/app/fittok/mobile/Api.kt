@@ -102,10 +102,14 @@ interface FitTokApi {
     @GET("videos/search") suspend fun searchVideos(@Query("q") query: String, @Query("category") category: String = ""): List<VideoPost>
     @GET("comments/video/{videoId}") suspend fun comments(@retrofit2.http.Header("Authorization") auth: String? = null, @Path("videoId") videoId: String): List<CommentApi>
     @POST("comments/video/{videoId}") suspend fun addComment(@retrofit2.http.Header("Authorization") auth: String, @Path("videoId") videoId: String, @Body request: Map<String, String>): CommentApi
+    @POST("comments/{id}/like") suspend fun likeComment(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @DELETE("comments/{id}") suspend fun deleteComment(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @POST("videos/{id}/like") suspend fun likeVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
     @retrofit2.http.Multipart @POST("videos/upload-slideshow") suspend fun uploadSlideshow(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>, @retrofit2.http.Part photos: List<MultipartBody.Part>): VideoPost
     @GET("notifications") suspend fun notifications(@retrofit2.http.Header("Authorization") auth: String): List<NotificationApi>
     @PUT("notifications/mark-read") suspend fun markNotificationsRead(@retrofit2.http.Header("Authorization") auth: String): Map<String, String>
+    @PUT("notifications/{id}/read") suspend fun markNotificationRead(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
+    @DELETE("notifications/{id}") suspend fun deleteNotification(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
