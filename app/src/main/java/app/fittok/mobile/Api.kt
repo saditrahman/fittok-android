@@ -78,6 +78,7 @@ interface FitTokApi {
     @GET("comments/video/{videoId}") suspend fun comments(@retrofit2.http.Header("Authorization") auth: String? = null, @Path("videoId") videoId: String): List<CommentApi>
     @POST("comments/video/{videoId}") suspend fun addComment(@retrofit2.http.Header("Authorization") auth: String, @Path("videoId") videoId: String, @Body request: Map<String, String>): CommentApi
     @POST("videos/{id}/like") suspend fun likeVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @retrofit2.http.Multipart @POST("videos/upload-slideshow") suspend fun uploadSlideshow(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>, @retrofit2.http.Part photos: List<MultipartBody.Part>): VideoPost
     @GET("notifications") suspend fun notifications(@retrofit2.http.Header("Authorization") auth: String): List<NotificationApi>
     @PUT("notifications/mark-read") suspend fun markNotificationsRead(@retrofit2.http.Header("Authorization") auth: String): Map<String, String>
     @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
