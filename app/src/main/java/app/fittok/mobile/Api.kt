@@ -15,7 +15,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 data class ApiUser(val _id: String = "", val username: String = "", val displayName: String = "", val email: String = "", val bio: String = "", val avatar: String = "", val coverPhoto: String = "", val followers: List<String> = emptyList(), val following: List<String> = emptyList())
-data class AuthResponse(val token: String = "", val user: ApiUser? = null)
+data class AuthResponse(val token: String = "", val user: ApiUser? = null, val pendingId: String? = null, val email: String? = null, val emailVerificationRequired: Boolean = false)
 data class ApiFoodEntry(val _id: String? = null, val name: String = "", val brand: String = "", val imageUrl: String = "", val calories: Double = 0.0, val protein: Double = 0.0, val carbs: Double = 0.0, val fat: Double = 0.0, val fiber: Double = 0.0, val sugar: Double = 0.0, val sodium: Double = 0.0, val servingSize: Double = 1.0, val servingUnit: String = "serving", val servings: Double = 1.0)
 data class CalorieLogResponse(val date: String = "", val breakfast: List<ApiFoodEntry> = emptyList(), val lunch: List<ApiFoodEntry> = emptyList(), val dinner: List<ApiFoodEntry> = emptyList(), val snacks: List<ApiFoodEntry> = emptyList(), val calorieGoal: Int = 2000)
 data class LoginRequest(val email: String, val password: String)
@@ -44,6 +44,8 @@ data class SoundResponse(val sounds: List<SoundApi> = emptyList())
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
+    @POST("auth/verify-email") suspend fun verifyEmail(@Body request: Map<String, String>): AuthResponse
+    @POST("auth/resend-code") suspend fun resendCode(@Body request: Map<String, String>): Map<String, String>
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
     @POST("auth/forgot-password") suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Map<String, String>
     @POST("auth/reset-password") suspend fun resetPassword(@Body request: ResetPasswordRequest): Map<String, String>
