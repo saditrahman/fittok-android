@@ -9,10 +9,11 @@ The Android Studio version of FitTok. This first mobile slice includes:
 - Profile placeholder for the next mobile feature pass
 - FitTok web palette: cream background, ink text, lime highlights, mint surfaces and coral accents
 - Remote food-image loading with a friendly fallback tile when an image cannot load
+- Pre-upload video editor with video/audio pickers, trim range, mute/replace audio, speed, rotation, export and authenticated upload
 
 ## Current API status
 
-The Android UI is currently running on local sample data. It is not yet authenticated against the FitTok server, so adding or deleting food only changes the current session in the app.
+The Android app authenticates against the FitTok server and syncs calorie data. Video creation also exports the edited file locally before uploading it to the authenticated video endpoint.
 
 The existing backend does expose the calorie API used by the web client:
 
@@ -21,7 +22,11 @@ The existing backend does expose the calorie API used by the web client:
 - `PUT /api/calories/:date/goal`
 - `GET /api/calories/food-search?q=...`
 
-Those endpoints require a FitTok bearer token. The next integration pass should add Android login/token storage and map the existing `imageUrl` field into these requests. The server-side model already supports food images.
+Those endpoints require a FitTok bearer token. The Android client stores that token locally and maps the existing `imageUrl` field into the calorie UI. The server-side model already supports food images.
+
+## Video editor
+
+The Create tab uses Jetpack Media3 Transformer. The edited file is exported locally first, then uploaded to `POST /api/videos/upload` with the existing editor metadata fields (`trimStart`, `trimEnd`, `muted`, and `playbackRate`). Added audio is composed into the exported video before upload. Rotation is baked into the export.
 
 Open this folder in Android Studio and run the `app` configuration on an emulator or connected device.
 

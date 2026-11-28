@@ -3,6 +3,8 @@ package app.fittok.mobile
 import android.content.Context
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -16,6 +18,7 @@ data class ApiFoodEntry(val _id: String? = null, val name: String = "", val bran
 data class CalorieLogResponse(val date: String = "", val breakfast: List<ApiFoodEntry> = emptyList(), val lunch: List<ApiFoodEntry> = emptyList(), val dinner: List<ApiFoodEntry> = emptyList(), val snacks: List<ApiFoodEntry> = emptyList(), val calorieGoal: Int = 2000)
 data class LoginRequest(val email: String, val password: String)
 data class FoodRequest(val name: String, val brand: String = "", val imageUrl: String = "", val source: String = "custom", val calories: Double, val protein: Double = 0.0, val carbs: Double = 0.0, val fat: Double = 0.0, val fiber: Double = 0.0, val sugar: Double = 0.0, val sodium: Double = 0.0, val servingSize: Double = 1.0, val servingUnit: String = "serving", val servings: Double = 1.0)
+data class VideoResponse(val _id: String? = null, val title: String = "", val videoUrl: String = "")
 
 interface FitTokApi {
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
@@ -23,6 +26,8 @@ interface FitTokApi {
     @GET("calories/{date}") suspend fun calories(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String): CalorieLogResponse
     @POST("calories/{date}/{meal}") suspend fun addFood(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Path("meal") meal: String, @Body request: FoodRequest): CalorieLogResponse
     @DELETE("calories/{date}/{meal}/{entryId}") suspend fun deleteFood(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Path("meal") meal: String, @Path("entryId") entryId: String): CalorieLogResponse
+    @retrofit2.http.Multipart
+    @POST("videos/upload") suspend fun uploadVideo(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part video: MultipartBody.Part, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>): VideoResponse
 }
 
 object ApiClient {
