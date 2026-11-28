@@ -34,6 +34,13 @@ data class ConversationApi(val _id: String = "", val participants: List<ApiUser>
 data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val sender: ApiUser? = null, val createdAt: String? = null)
 data class EgymExercise(val exercise: String, val reps: Int)
 data class EgymSessionRequest(val exercises: List<EgymExercise>, val totalReps: Int, val totalExercises: Int, val durationSeconds: Int, val bestExercise: String = "", val notes: String = "")
+data class RecipeApi(val _id: String = "", val title: String = "", val description: String = "", val imageUrl: String = "", val ingredients: List<String> = emptyList(), val instructions: List<String> = emptyList(), val author: ApiUser? = null, val likes: List<String> = emptyList())
+data class NotificationApi(val _id: String = "", val type: String = "", val message: String = "", val sender: ApiUser? = null, val read: Boolean = false, val createdAt: String? = null)
+data class CommentApi(val _id: String = "", val text: String = "", val author: ApiUser? = null, val likes: List<String> = emptyList(), val createdAt: String? = null)
+data class SoundApi(val _id: String = "", val title: String = "", val artist: String = "", val audioUrl: String = "", val usageCount: Int = 0, val owner: ApiUser? = null)
+data class WorkoutStatsApi(val summary: Map<String, Double> = emptyMap(), val topExercises: List<Map<String, Any>> = emptyList(), val jogSummary: Map<String, Double> = emptyMap())
+data class RecipeFeedResponse(val recipes: List<RecipeApi> = emptyList(), val total: Int = 0)
+data class SoundResponse(val sounds: List<SoundApi> = emptyList())
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
@@ -59,6 +66,19 @@ interface FitTokApi {
     @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
     @Multipart @POST("users/me/cover") suspend fun uploadCover(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part cover: MultipartBody.Part): Map<String, ApiUser>
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
+    @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
+    @GET("sounds") suspend fun sounds(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("q") query: String = ""): SoundResponse
+    @GET("users/search") suspend fun searchUsers(@Query("q") query: String): List<ApiUser>
+    @GET("videos/search") suspend fun searchVideos(@Query("q") query: String, @Query("category") category: String = ""): List<VideoPost>
+    @GET("comments/video/{videoId}") suspend fun comments(@retrofit2.http.Header("Authorization") auth: String? = null, @Path("videoId") videoId: String): List<CommentApi>
+    @POST("comments/video/{videoId}") suspend fun addComment(@retrofit2.http.Header("Authorization") auth: String, @Path("videoId") videoId: String, @Body request: Map<String, String>): CommentApi
+    @POST("videos/{id}/like") suspend fun likeVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @GET("notifications") suspend fun notifications(@retrofit2.http.Header("Authorization") auth: String): List<NotificationApi>
+    @PUT("notifications/mark-read") suspend fun markNotificationsRead(@retrofit2.http.Header("Authorization") auth: String): Map<String, String>
+    @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
+    @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
+    @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): Map<String, Any>
+    @PUT("calories/{date}/goal") suspend fun updateGoal(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Body request: Map<String, Int>): CalorieLogResponse
 }
 
 object ApiClient {

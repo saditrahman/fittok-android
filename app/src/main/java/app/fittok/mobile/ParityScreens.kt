@@ -1,0 +1,45 @@
+package app.fittok.mobile
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.launch
+
+private val ParityInk = Color(0xFF17231F)
+private val ParityMuted = Color(0xFF718079)
+private val ParityMint = Color(0xFFE2F4E9)
+
+@Composable
+fun MoreScreen(padding: PaddingValues, token: String, username: String) {
+    var page by remember { mutableStateOf("menu") }
+    when (page) {
+        "recipes" -> RecipeFeedScreen(padding, token, onBack = { page = "menu" })
+        "search" -> SearchScreen(padding, token, onBack = { page = "menu" })
+        "notifications" -> NotificationsScreen(padding, token, onBack = { page = "menu" })
+        "history" -> WorkoutHistoryScreen(padding, token, onBack = { page = "menu" })
+        "sounds" -> SoundsScreen(padding, token, onBack = { page = "menu" })
+        else -> MoreMenu(padding, onSelect = { page = it })
+    }
+}
+
+@Composable private fun MoreMenu(padding: PaddingValues, onSelect: (String) -> Unit) { Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("More FitTok", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk); Text("Explore the rest of the FitTok community.", color = ParityMuted); listOf("recipes" to "Recipes", "search" to "Search people and videos", "notifications" to "Notifications", "history" to "Workout history & stats", "sounds" to "Sounds").forEach { (key, label) -> Button(onClick = { onSelect(key) }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text(label) } } } }
+
+@Composable private fun RecipeFeedScreen(padding: PaddingValues, token: String, onBack: () -> Unit) { var recipes by remember { mutableStateOf(emptyList<RecipeApi>()) }; LaunchedEffect(Unit) { recipes = runCatching { ApiClient.service.recipes("Bearer $token").recipes }.getOrDefault(emptyList()) }; Column(Modifier.fillMaxSize().padding(padding)) { TextButton(onClick = onBack) { Text("← More") }; LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item { Text("Recipes", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk) }; items(recipes) { recipe -> Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(15.dp)) { Text(recipe.title, fontWeight = FontWeight.Bold, fontSize = 18.sp); Text(recipe.description, color = ParityMuted); if (recipe.ingredients.isNotEmpty()) Text("Ingredients: ${recipe.ingredients.joinToString()}", color = ParityMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)); if (recipe.instructions.isNotEmpty()) Text("${recipe.instructions.size} preparation steps", color = ParityMuted, fontSize = 12.sp) } } } } } }
+
+@Composable private fun SearchScreen(padding: PaddingValues, token: String, onBack: () -> Unit) { var query by remember { mutableStateOf("") }; var users by remember { mutableStateOf(emptyList<ApiUser>()) }; var videos by remember { mutableStateOf(emptyList<VideoPost>()) }; val scope = rememberCoroutineScope(); Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) { TextButton(onClick = onBack) { Text("← More") }; OutlinedTextField(query, { query = it }, label = { Text("Search FitTok") }, modifier = Modifier.fillMaxWidth(), singleLine = true); Button(enabled = query.isNotBlank(), onClick = { scope.launch { users = runCatching { ApiClient.service.searchUsers(query) }.getOrDefault(emptyList()); videos = runCatching { ApiClient.service.searchVideos(query) }.getOrDefault(emptyList()) } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text("Search") }; LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { item { Text("People", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp)) }; items(users) { person -> Text("${person.displayName.ifBlank { person.username }}  @${person.username}", modifier = Modifier.fillMaxWidth().padding(8.dp)) }; item { Text("Videos", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }; items(videos) { video -> Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text(video.title, fontWeight = FontWeight.Bold); Text("@${video.author?.username ?: "community"}", color = ParityMuted) } } } } } }
+
+@Composable private fun NotificationsScreen(padding: PaddingValues, token: String, onBack: () -> Unit) { var notifications by remember { mutableStateOf(emptyList<NotificationApi>()) }; LaunchedEffect(Unit) { notifications = runCatching { ApiClient.service.notifications("Bearer $token") }.getOrDefault(emptyList()); runCatching { ApiClient.service.markNotificationsRead("Bearer $token") } }; Column(Modifier.fillMaxSize().padding(padding)) { TextButton(onClick = onBack) { Text("← More") }; LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { item { Text("Notifications", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk) }; if (notifications.isEmpty()) item { Text("You’re all caught up.", color = ParityMuted) }; items(notifications) { notification -> Card(colors = CardDefaults.cardColors(containerColor = if (notification.read) Color.White else ParityMint), modifier = Modifier.fillMaxWidth()) { Text("${notification.sender?.displayName ?: "FitTok"} ${notification.message.ifBlank { notification.type }}", Modifier.padding(14.dp)) } } } } }
+
+@Composable private fun WorkoutHistoryScreen(padding: PaddingValues, token: String, onBack: () -> Unit) { var sessions by remember { mutableStateOf(emptyList<WorkoutSessionApi>()) }; var stats by remember { mutableStateOf<WorkoutStatsApi?>(null) }; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { sessions = runCatching { ApiClient.service.workoutSessions("Bearer $token", limit = 50).sessions }.getOrDefault(emptyList()); stats = runCatching { ApiClient.service.workoutStats("Bearer $token") }.getOrNull() }; Column(Modifier.fillMaxSize().padding(padding)) { TextButton(onClick = onBack) { Text("← More") }; LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { Text("Workout history", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk); stats?.summary?.let { summary -> Text("${summary["totalSessions"]?.toInt() ?: 0} sessions · ${summary["totalReps"]?.toInt() ?: 0} reps · ${summary["totalKm"]?.toInt() ?: 0} km", color = ParityMuted) } }; items(sessions) { session -> Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) { Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Column { Text(session.type.uppercase(), fontWeight = FontWeight.Bold); Text("${session.distanceKm} km · ${session.caloriesBurned.toInt()} kcal", color = ParityMuted) }; TextButton(onClick = { scope.launch { ApiClient.service.deleteWorkout("Bearer $token", session._id.toString()); sessions = sessions.filterNot { it._id == session._id } } }) { Text("Delete") } } } } } } }
+
+@Composable private fun SoundsScreen(padding: PaddingValues, token: String, onBack: () -> Unit) { var query by remember { mutableStateOf("") }; var sounds by remember { mutableStateOf(emptyList<SoundApi>()) }; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { sounds = runCatching { ApiClient.service.sounds(query = "").sounds }.getOrDefault(emptyList()) }; Column(Modifier.fillMaxSize().padding(padding)) { TextButton(onClick = onBack) { Text("← More") }; OutlinedTextField(query, { query = it }, label = { Text("Search sounds") }, modifier = Modifier.fillMaxWidth()); Button(onClick = { scope.launch { sounds = runCatching { ApiClient.service.sounds(query = query).sounds }.getOrDefault(emptyList()) } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text("Search") }; LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { item { Text("Sounds", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk) }; items(sounds) { sound -> Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) { Row(modifier = Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Column { Text(sound.title, fontWeight = FontWeight.Bold); Text(sound.artist.ifBlank { "Original sound" }, color = ParityMuted) }; Text("${sound.usageCount} posts", color = ParityMuted) } } } } } }
