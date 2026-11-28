@@ -26,6 +26,7 @@ data class VideoResponse(val _id: String? = null, val title: String = "", val vi
 data class JogSessionRequest(val steps: Int, val distanceKm: Double, val caloriesBurned: Double, val durationSeconds: Int)
 data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null)
 data class SessionsResponse(val sessions: List<WorkoutSessionApi> = emptyList(), val total: Int = 0)
+data class PublicWorkoutResponse(val sessions: List<WorkoutSessionApi> = emptyList())
 data class PushTokenRequest(val token: String)
 data class RegisterRequest(val username: String, val email: String, val password: String, val displayName: String = "")
 data class ForgotPasswordRequest(val email: String)
@@ -44,6 +45,9 @@ data class SoundApi(val _id: String = "", val title: String = "", val artist: St
 data class WorkoutStatsApi(val summary: Map<String, Double> = emptyMap(), val topExercises: List<Map<String, Any>> = emptyList(), val jogSummary: Map<String, Double> = emptyMap())
 data class RecipeFeedResponse(val recipes: List<RecipeApi> = emptyList(), val total: Int = 0)
 data class SoundResponse(val sounds: List<SoundApi> = emptyList())
+data class SoundDetailResponse(val sound: SoundApi? = null, val posts: List<VideoPost> = emptyList())
+data class VideoLikesResponse(val users: List<ApiUser> = emptyList())
+data class UnreadCountResponse(val count: Int = 0)
 data class FoodSearchResponse(val foods: List<ApiFoodEntry> = emptyList())
 data class ConnectionsResponse(val followers: List<ApiUser> = emptyList(), val following: List<ApiUser> = emptyList())
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
@@ -73,12 +77,14 @@ interface FitTokApi {
     @POST("videos/upload") suspend fun uploadVideo(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part video: MultipartBody.Part, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>): VideoResponse
     @POST("workouts/jog-sessions") suspend fun saveJogSession(@retrofit2.http.Header("Authorization") auth: String, @Body request: JogSessionRequest): WorkoutSessionApi
     @GET("workouts/sessions") suspend fun workoutSessions(@retrofit2.http.Header("Authorization") auth: String, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): SessionsResponse
+    @GET("workouts/public/{username}") suspend fun publicWorkouts(@Path("username") username: String): PublicWorkoutResponse
     @POST("auth/push-token") suspend fun registerPushToken(@retrofit2.http.Header("Authorization") auth: String, @Body request: PushTokenRequest): Map<String, String>
     @GET("videos/feed") suspend fun feed(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): List<VideoPost>
     @GET("messages/conversations") suspend fun conversations(@retrofit2.http.Header("Authorization") auth: String): List<ConversationApi>
     @POST("messages/conversations") suspend fun createConversation(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): ConversationApi
     @GET("messages/conversations/{id}/messages") suspend fun messages(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): List<MessageApi>
     @POST("messages/conversations/{id}/messages") suspend fun sendMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): MessageApi
+    @POST("messages/conversations/{id}/missed-call") suspend fun missedCall(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("messages/gifs") suspend fun gifs(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String = "fitness"): GifResponse
     @retrofit2.http.Multipart @POST("messages/media/audio") suspend fun uploadMessageAudio(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part audio: MultipartBody.Part): Map<String, String>
     @GET("users/{username}") suspend fun profile(@retrofit2.http.Header("Authorization") auth: String, @Path("username") username: String): PublicProfileResponse
@@ -100,6 +106,7 @@ interface FitTokApi {
     @POST("recipes/{id}/like") suspend fun likeRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
     @POST("recipes/{id}/comment") suspend fun commentRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("sounds") suspend fun sounds(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("q") query: String = ""): SoundResponse
+    @GET("sounds/{id}") suspend fun soundDetail(@Path("id") id: String): SoundDetailResponse
     @retrofit2.http.Multipart @POST("sounds") suspend fun uploadSound(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part audio: MultipartBody.Part, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>): SoundApi
     @GET("users/search") suspend fun searchUsers(@Query("q") query: String): List<ApiUser>
     @GET("videos/search") suspend fun searchVideos(@Query("q") query: String, @Query("category") category: String = ""): List<VideoPost>
@@ -108,8 +115,11 @@ interface FitTokApi {
     @POST("comments/{id}/like") suspend fun likeComment(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
     @DELETE("comments/{id}") suspend fun deleteComment(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @POST("videos/{id}/like") suspend fun likeVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @GET("videos/{id}/likes") suspend fun videoLikes(@retrofit2.http.Header("Authorization") auth: String? = null, @Path("id") id: String): VideoLikesResponse
+    @DELETE("videos/{id}") suspend fun deleteVideo(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @retrofit2.http.Multipart @POST("videos/upload-slideshow") suspend fun uploadSlideshow(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>, @retrofit2.http.Part photos: List<MultipartBody.Part>): VideoPost
     @GET("notifications") suspend fun notifications(@retrofit2.http.Header("Authorization") auth: String): List<NotificationApi>
+    @GET("notifications/unread-count") suspend fun unreadNotificationCount(@retrofit2.http.Header("Authorization") auth: String): UnreadCountResponse
     @PUT("notifications/mark-read") suspend fun markNotificationsRead(@retrofit2.http.Header("Authorization") auth: String): Map<String, String>
     @PUT("notifications/{id}/read") suspend fun markNotificationRead(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @DELETE("notifications/{id}") suspend fun deleteNotification(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
