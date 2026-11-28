@@ -10,10 +10,14 @@ The Android Studio version of FitTok. This first mobile slice includes:
 - FitTok web palette: cream background, ink text, lime highlights, mint surfaces and coral accents
 - Remote food-image loading with a friendly fallback tile when an image cannot load
 - Pre-upload video editor with video/audio pickers, trim range, mute/replace audio, speed, rotation, export and authenticated upload
+- Workout tracker with live timer, distance, pace, steps, calories and authenticated jog-session saving
+- Strava-style activity cards with share-to-system action and recent workout history
 
 ## Current API status
 
 The Android app authenticates against the FitTok server and syncs calorie data. Video creation also exports the edited file locally before uploading it to the authenticated video endpoint.
+
+Workout sessions use the existing `/api/workouts/jog-sessions` and `/api/workouts/sessions` endpoints.
 
 The existing backend does expose the calorie API used by the web client:
 
@@ -46,3 +50,7 @@ The default API is the deployed FitTok server. For a locally running server, And
 ```powershell
 .\gradlew.bat assembleDebug -PfittokApiBaseUrl=http://10.0.2.2:5000/api/
 ```
+
+## Current scope and next integration
+
+The Android workout tracker and share cards are implemented. The existing backend and web client already have Socket.IO signaling for collaborative workout invites and WebRTC calls, but Android still needs a native WebRTC client, Socket.IO session layer, foreground call service, runtime camera/microphone permissions, and FCM or equivalent incoming-call delivery before background video calling can be considered production-ready.

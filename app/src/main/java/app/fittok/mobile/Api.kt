@@ -19,6 +19,9 @@ data class CalorieLogResponse(val date: String = "", val breakfast: List<ApiFood
 data class LoginRequest(val email: String, val password: String)
 data class FoodRequest(val name: String, val brand: String = "", val imageUrl: String = "", val source: String = "custom", val calories: Double, val protein: Double = 0.0, val carbs: Double = 0.0, val fat: Double = 0.0, val fiber: Double = 0.0, val sugar: Double = 0.0, val sodium: Double = 0.0, val servingSize: Double = 1.0, val servingUnit: String = "serving", val servings: Double = 1.0)
 data class VideoResponse(val _id: String? = null, val title: String = "", val videoUrl: String = "")
+data class JogSessionRequest(val steps: Int, val distanceKm: Double, val caloriesBurned: Double, val durationSeconds: Int)
+data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null)
+data class SessionsResponse(val sessions: List<WorkoutSessionApi> = emptyList(), val total: Int = 0)
 
 interface FitTokApi {
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
@@ -28,6 +31,8 @@ interface FitTokApi {
     @DELETE("calories/{date}/{meal}/{entryId}") suspend fun deleteFood(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Path("meal") meal: String, @Path("entryId") entryId: String): CalorieLogResponse
     @retrofit2.http.Multipart
     @POST("videos/upload") suspend fun uploadVideo(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part video: MultipartBody.Part, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>): VideoResponse
+    @POST("workouts/jog-sessions") suspend fun saveJogSession(@retrofit2.http.Header("Authorization") auth: String, @Body request: JogSessionRequest): WorkoutSessionApi
+    @GET("workouts/sessions") suspend fun workoutSessions(@retrofit2.http.Header("Authorization") auth: String, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): SessionsResponse
 }
 
 object ApiClient {
