@@ -73,6 +73,7 @@ interface FitTokApi {
     @POST("recipes/{id}/like") suspend fun likeRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
     @POST("recipes/{id}/comment") suspend fun commentRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("sounds") suspend fun sounds(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("q") query: String = ""): SoundResponse
+    @retrofit2.http.Multipart @POST("sounds") suspend fun uploadSound(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part audio: MultipartBody.Part, @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>): SoundApi
     @GET("users/search") suspend fun searchUsers(@Query("q") query: String): List<ApiUser>
     @GET("videos/search") suspend fun searchVideos(@Query("q") query: String, @Query("category") category: String = ""): List<VideoPost>
     @GET("comments/video/{videoId}") suspend fun comments(@retrofit2.http.Header("Authorization") auth: String? = null, @Path("videoId") videoId: String): List<CommentApi>
