@@ -70,6 +70,8 @@ interface FitTokApi {
     @Multipart @POST("users/me/cover") suspend fun uploadCover(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part cover: MultipartBody.Part): Map<String, ApiUser>
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
     @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
+    @POST("recipes/{id}/like") suspend fun likeRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @POST("recipes/{id}/comment") suspend fun commentRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("sounds") suspend fun sounds(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("q") query: String = ""): SoundResponse
     @GET("users/search") suspend fun searchUsers(@Query("q") query: String): List<ApiUser>
     @GET("videos/search") suspend fun searchVideos(@Query("q") query: String, @Query("category") category: String = ""): List<VideoPost>
