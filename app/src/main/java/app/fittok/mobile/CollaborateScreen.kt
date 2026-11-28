@@ -1,6 +1,8 @@
 package app.fittok.mobile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
@@ -14,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.socket.client.Socket
 import io.socket.emitter.Emitter
 import org.json.JSONObject
@@ -24,6 +28,10 @@ private val CollabLime = Color(0xFFD5F45B)
 
 @Composable
 fun CollaborateScreen(padding: PaddingValues, token: String, username: String) {
+    val scope = rememberCoroutineScope()
+    var search by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<ApiUser>()) }
+    var partner by remember { mutableStateOf<ApiUser?>(null) }
     var target by remember { mutableStateOf("") }
     var conversation by remember { mutableStateOf("") }
     var activity by remember { mutableStateOf("jog") }
@@ -32,7 +40,10 @@ fun CollaborateScreen(padding: PaddingValues, token: String, username: String) {
     var calling by remember { mutableStateOf(false) }
     var incomingFrom by remember { mutableStateOf<String?>(null) }
     var incomingOffer by remember { mutableStateOf<JSONObject?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var elapsed by remember { mutableIntStateOf(0) }
     val socket = remember(token) { SocketManager.connect(token) }
+    LaunchedEffect(running, partner?._id) { while (running) { delay(1000); elapsed++; partner?.let { socket.emit("jog_stats", JSONObject().put("targetUserId", it._id).put("conversationId", conversation).put("stats", JSONObject().put("elapsed", elapsed).put("distance", "0.00"))) } } }
 
     DisposableEffect(socket) {
         val connected = Emitter.Listener { status = "Live collaboration connected" }
@@ -67,20 +78,12 @@ fun CollaborateScreen(padding: PaddingValues, token: String, username: String) {
         Text("Collaborate", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = CollabInk)
         Text("Train together and keep each other accountable.", color = CollabMuted)
         Card(colors = CardDefaults.cardColors(containerColor = CollabLime)) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) { Text("Live connection", fontWeight = FontWeight.Bold); Text(status, color = CollabInk.copy(alpha = .7f)); Text(peerStats, color = CollabInk.copy(alpha = .7f)) } }
-        OutlinedTextField(target, { target = it }, label = { Text("Partner user ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(conversation, { conversation = it }, label = { Text("Conversation ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(search, { search = it }, label = { Text("Search users by name or username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(enabled = search.trim().length >= 2, onClick = { scope.launch { results = runCatching { ApiClient.service.searchUsers(search.trim()) }.getOrDefault(emptyList()) } }, colors = ButtonDefaults.buttonColors(containerColor = CollabInk), modifier = Modifier.fillMaxWidth()) { Text("Search people") }
+        if (results.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) { LazyColumn(Modifier.heightIn(max = 180.dp)) { items(results, key = { it._id }) { person -> TextButton(onClick = { scope.launch { runCatching { ApiClient.service.createConversation("Bearer $token", mapOf("userId" to person._id)) }.onSuccess { convo -> partner = person; target = person._id; conversation = convo._id; results = emptyList(); status = "Connected with @${person.username}" }.onFailure { status = "Could not connect to this user" } } }, modifier = Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) { Column { Text(person.displayName.ifBlank { person.username }, fontWeight = FontWeight.Bold); Text("@${person.username}", color = CollabMuted, fontSize = 12.sp) }; Text("Select", color = CollabInk) } } } } }
+        partner?.let { person -> Card(colors = CardDefaults.cardColors(containerColor = CollabLime), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Partner: ${person.displayName.ifBlank { person.username }}", fontWeight = FontWeight.Bold); Text("Conversation ready · ${if (running) "shared run active" else "ready to train"}", color = CollabInk.copy(alpha = .7f)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { val event = if (activity == "jog") "jog_invite" else "workout_invite"; val payload = JSONObject().put("targetUserId", person._id).put("conversationId", conversation); if (activity == "workout") payload.put("activity", "strength").put("sets", 3).put("reps", 10); socket.emit(event, payload); status = "Invite sent to @${person.username}" }, colors = ButtonDefaults.buttonColors(containerColor = CollabInk)) { Text("Invite") }; Button(onClick = { calling = true }, colors = ButtonDefaults.buttonColors(containerColor = CollabInk)) { Icon(Icons.Default.Call, null); Text(" Call") } } } } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("jog", "workout").forEach { value -> FilterChip(selected = activity == value, onClick = { activity = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) }) } }
-        Button(enabled = target.isNotBlank(), onClick = {
-            val event = if (activity == "jog") "jog_invite" else "workout_invite"
-            val payload = JSONObject().put("targetUserId", target.trim()).put("conversationId", conversation.trim())
-            if (activity == "workout") payload.put("activity", "strength").put("sets", 3).put("reps", 10)
-            socket.emit(event, payload); status = "Invite sent"
-        }, colors = ButtonDefaults.buttonColors(containerColor = CollabInk), modifier = Modifier.fillMaxWidth()) { Text("Invite partner") }
-        Button(enabled = target.isNotBlank(), onClick = {
-            val event = if (activity == "jog") "jog_stats" else "workout_stats"
-            socket.emit(event, JSONObject().put("targetUserId", target.trim()).put("stats", JSONObject().put("elapsed", "live").put("distance", "0.00"))); status = "Live stats sent"
-        }, colors = ButtonDefaults.buttonColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) { Text("Send live update", color = CollabInk) }
-        Button(enabled = target.isNotBlank() && conversation.isNotBlank(), onClick = { calling = true }, colors = ButtonDefaults.buttonColors(containerColor = CollabInk), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Call, null); Spacer(Modifier.width(8.dp)); Text("Start video call") }
+        Button(enabled = partner != null && activity == "jog", onClick = { running = !running; if (running) status = "Shared run started" else { elapsed = 0; status = "Shared run stopped" } }, colors = ButtonDefaults.buttonColors(containerColor = if (running) Color(0xFFFF765E) else CollabInk), modifier = Modifier.fillMaxWidth()) { Text(if (running) "Stop shared run · ${elapsed}s" else "Start shared run") }
         Text("Video calls use the same authenticated signaling connection. Keep this screen open while starting a call; Android background call delivery requires push credentials on the server.", color = CollabMuted, fontSize = 12.sp)
     }
 }
