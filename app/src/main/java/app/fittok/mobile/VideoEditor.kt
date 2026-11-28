@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -49,8 +50,8 @@ import androidx.media3.common.util.UnstableApi
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -61,7 +62,7 @@ private val editorCoral = Color(0xFFFF765E)
 
 @Composable
 @OptIn(UnstableApi::class)
-fun VideoEditorScreen(padding: PaddingValues, onExported: (File, VideoEditState, String) -> Unit) {
+fun VideoEditorScreen(padding: PaddingValues, token: String = "", onExported: (File, VideoEditState, String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var videoUri by remember { mutableStateOf<Uri?>(null) }
@@ -75,6 +76,14 @@ fun VideoEditorScreen(padding: PaddingValues, onExported: (File, VideoEditState,
     var rotation by remember { mutableFloatStateOf(0f) }
     var muted by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
+    var overlayText by remember { mutableStateOf("") }
+    var sticker by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("none") }
+    var textPosition by remember { mutableStateOf("center") }
+    var selectedSoundId by remember { mutableStateOf("") }
+    var selectedSoundTitle by remember { mutableStateOf("") }
+    var sounds by remember { mutableStateOf(emptyList<SoundApi>()) }
+    var showSounds by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -87,13 +96,15 @@ fun VideoEditorScreen(padding: PaddingValues, onExported: (File, VideoEditState,
         item { Text("Create a post", fontSize = 28.sp, fontWeight = FontWeight.Bold); Text("Edit your video before it leaves your phone.", color = editorMuted, modifier = Modifier.padding(top = 4.dp)) }
         item { Button(onClick = { videoPicker.launch("video/*") }, colors = ButtonDefaults.buttonColors(containerColor = editorInk), modifier = Modifier.fillMaxWidth()) { Text(if (videoUri == null) "Choose video" else "Change video") }; if (videoName.isNotBlank()) Text("Selected: $videoName", color = editorMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp)) }
         item { Card(colors = CardDefaults.cardColors(containerColor = editorMint)) { Column(Modifier.padding(16.dp)) { Text("Timeline", fontWeight = FontWeight.Bold); Text("Start ${start.toInt()}s · End ${end.toInt()}s · ${(end - start).toInt()}s clip", color = editorMuted, fontSize = 12.sp); Text("Trim start", fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)); Slider(value = start, onValueChange = { start = it.coerceAtMost(end - 1f) }, valueRange = 0f..duration); Text("Trim end", fontSize = 12.sp); Slider(value = end, onValueChange = { end = it.coerceAtLeast(start + 1f) }, valueRange = 1f..duration) } } }
-        item { Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Text("Sound & motion", fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { TextButton(onClick = { muted = !muted }) { Text(if (muted) "Original audio muted" else "Mute original audio") }; TextButton(onClick = { audioPicker.launch("audio/*") }) { Text(if (audioUri == null) "Add audio" else "Change audio") } }; if (audioName.isNotBlank()) Text("Added: $audioName", color = editorMuted, fontSize = 12.sp); Text("Speed: ${"%.1f".format(speed)}×", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)); Slider(value = speed, onValueChange = { speed = it }, valueRange = .5f..2f, steps = 5); Text("Rotation: ${rotation.toInt()}°", fontSize = 12.sp); Row { listOf(0f, 90f, 180f, 270f).forEach { value -> TextButton(onClick = { rotation = value }) { Text("${value.toInt()}°", color = if (rotation == value) editorInk else editorMuted, fontWeight = if (rotation == value) FontWeight.Bold else FontWeight.Normal) } } } } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Text("Sound & motion", fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { TextButton(onClick = { muted = !muted }) { Text(if (muted) "Original audio muted" else "Mute original audio") }; TextButton(onClick = { audioPicker.launch("audio/*") }) { Text(if (audioUri == null) "Add audio" else "Change audio") } }; TextButton(onClick = { showSounds = true; scope.launch { sounds = runCatching { ApiClient.service.sounds("Bearer $token").sounds }.getOrDefault(emptyList()) } }) { Text(if (selectedSoundTitle.isBlank()) "Choose FitTok sound" else "Sound: $selectedSoundTitle") }; if (audioName.isNotBlank()) Text("Added: $audioName", color = editorMuted, fontSize = 12.sp); Text("Speed: ${"%.1f".format(speed)}×", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)); Slider(value = speed, onValueChange = { speed = it }, valueRange = .5f..2f, steps = 5); Text("Rotation: ${rotation.toInt()}°", fontSize = 12.sp); Row { listOf(0f, 90f, 180f, 270f).forEach { value -> TextButton(onClick = { rotation = value }) { Text("${value.toInt()}°", color = if (rotation == value) editorInk else editorMuted, fontWeight = if (rotation == value) FontWeight.Bold else FontWeight.Normal) } } } } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = editorMint)) { Column(Modifier.padding(16.dp)) { Text("Overlay & filter", fontWeight = FontWeight.Bold); OutlinedTextField(overlayText, { overlayText = it.take(80) }, label = { Text("Overlay text") }, modifier = Modifier.fillMaxWidth(), singleLine = true); OutlinedTextField(sticker, { sticker = it.take(8) }, label = { Text("Sticker / emoji") }, modifier = Modifier.fillMaxWidth(), singleLine = true); Text("Filter", fontSize = 12.sp); Row { listOf("none", "vivid", "warm", "mono").forEach { value -> TextButton(onClick = { filter = value }) { Text(value, color = if (filter == value) editorInk else editorMuted, fontWeight = if (filter == value) FontWeight.Bold else FontWeight.Normal) } } }; Text("Text position", fontSize = 12.sp); Row { listOf("top", "center", "bottom").forEach { value -> TextButton(onClick = { textPosition = value }) { Text(value, color = if (textPosition == value) editorInk else editorMuted, fontWeight = if (textPosition == value) FontWeight.Bold else FontWeight.Normal) } } } } } }
         item { OutlinedTextField(title, { title = it }, label = { Text("Post title") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item { Button(enabled = videoUri != null && title.isNotBlank() && !exporting, onClick = { val uri = videoUri ?: return@Button; exporting = true; status = "Exporting edited video…"; scope.launch { try { val output = exportEditedVideo(context, uri, audioUri, VideoEditState(start, end, muted, speed, rotation)); status = "Uploading edited video…"; onExported(output, VideoEditState(start, end, muted, speed, rotation), title.trim()) } catch (error: Exception) { status = "Export failed: ${error.message ?: "unsupported media"}" } finally { exporting = false } } }, colors = ButtonDefaults.buttonColors(containerColor = editorCoral), modifier = Modifier.fillMaxWidth()) { Text(if (exporting) "Exporting…" else "Export & upload") }; if (status.isNotBlank()) Text(status, color = editorMuted, fontSize = 12.sp) }
+        item { Button(enabled = videoUri != null && title.isNotBlank() && !exporting, onClick = { val uri = videoUri ?: return@Button; exporting = true; status = "Exporting edited video…"; scope.launch { try { val edit = VideoEditState(start, end, muted, speed, rotation, overlayText, sticker, filter, textPosition, selectedSoundId, selectedSoundTitle); val output = exportEditedVideo(context, uri, audioUri, edit); status = "Uploading edited video…"; onExported(output, edit, title.trim()) } catch (error: Exception) { status = "Export failed: ${error.message ?: "unsupported media"}" } finally { exporting = false } } }, colors = ButtonDefaults.buttonColors(containerColor = editorCoral), modifier = Modifier.fillMaxWidth()) { Text(if (exporting) "Exporting…" else "Export & upload") }; if (status.isNotBlank()) Text(status, color = editorMuted, fontSize = 12.sp) }
     }
+    if (showSounds) AlertDialog(onDismissRequest = { showSounds = false }, title = { Text("Choose a FitTok sound") }, text = { LazyColumn { items(sounds.size) { index -> val sound = sounds[index]; TextButton(onClick = { selectedSoundId = sound._id; selectedSoundTitle = sound.title; showSounds = false }, modifier = Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth()) { Text(sound.title, fontWeight = FontWeight.Bold); Text(sound.artist.ifBlank { "Original sound" }, color = editorMuted, fontSize = 12.sp) } } } } }, confirmButton = { TextButton(onClick = { showSounds = false }) { Text("Close") } })
 }
 
-data class VideoEditState(val trimStartSeconds: Float, val trimEndSeconds: Float, val muted: Boolean, val playbackRate: Float, val rotationDegrees: Float)
+data class VideoEditState(val trimStartSeconds: Float, val trimEndSeconds: Float, val muted: Boolean, val playbackRate: Float, val rotationDegrees: Float, val overlayText: String = "", val sticker: String = "", val filter: String = "none", val textPosition: String = "center", val soundId: String = "", val soundTitle: String = "")
 
 @OptIn(UnstableApi::class)
 suspend fun exportEditedVideo(context: Context, videoUri: Uri, audioUri: Uri?, edit: VideoEditState): File = withContext(Dispatchers.Main) {

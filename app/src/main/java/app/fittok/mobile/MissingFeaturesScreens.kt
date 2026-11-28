@@ -156,7 +156,7 @@ fun CreatePostScreen(padding: PaddingValues, token: String, onVideoExported: (Fi
     var slideshow by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(padding)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { TextButton(onClick = { slideshow = false }) { Text("Video", color = if (!slideshow) FeatureInk else FeatureMuted) }; TextButton(onClick = { slideshow = true }) { Text("Photo slideshow", color = if (slideshow) FeatureInk else FeatureMuted) } }
-        if (slideshow) SlideshowPostScreen(token) else VideoEditorScreen(PaddingValues(0.dp), onVideoExported)
+        if (slideshow) SlideshowPostScreen(token) else VideoEditorScreen(PaddingValues(0.dp), token, onVideoExported)
     }
 }
 
