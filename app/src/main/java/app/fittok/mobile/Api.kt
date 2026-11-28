@@ -5,6 +5,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -97,6 +98,7 @@ interface FitTokApi {
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
     @PUT("calories/{date}/goal") suspend fun updateGoal(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Body request: Map<String, Int>): CalorieLogResponse
+    @retrofit2.http.Streaming @GET("calories/export/csv") suspend fun exportCalories(@retrofit2.http.Header("Authorization") auth: String, @Query("from") from: String, @Query("to") to: String): ResponseBody
 }
 
 object ApiClient {
