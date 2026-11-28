@@ -94,7 +94,7 @@ fun WorkoutScreen(padding: PaddingValues, token: String, username: String) {
         }
         if (status.isNotBlank()) item { Text(status, color = WorkoutMuted, fontSize = 12.sp) }
         item { Text("Recent activity", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-        items(history.take(8)) { session -> ActivityCard(session, username, context) }
+        items(history.take(8)) { session -> ActivityCard(session, username, context, token) }
     }
 }
 
@@ -104,7 +104,8 @@ private fun WorkoutStat(label: String, value: String) {
 }
 
 @Composable
-private fun ActivityCard(session: WorkoutSessionApi, username: String, context: Context) {
+private fun ActivityCard(session: WorkoutSessionApi, username: String, context: Context, token: String) {
+    val scope = rememberCoroutineScope()
     Card(colors = CardDefaults.cardColors(containerColor = WorkoutMint), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -121,6 +122,7 @@ private fun ActivityCard(session: WorkoutSessionApi, username: String, context: 
                 val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "FitTok workout • ${String.format(Locale.US, "%.2f", session.distanceKm)} km • ${formatWorkoutTime(session.durationSeconds)} • ${session.caloriesBurned.toInt()} kcal") }
                 context.startActivity(Intent.createChooser(share, "Share workout"))
             }, modifier = Modifier.align(Alignment.End)) { Text("Share card", color = WorkoutInk, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = { scope.launch { val shareUrl = runCatching { ApiClient.service.createShare("Bearer $token", ShareRequest("workout", "${username}'s workout", "${String.format(Locale.US, "%.2f", session.distanceKm)} km", "${formatWorkoutTime(session.durationSeconds)} · ${session.caloriesBurned.toInt()} kcal")).url }.getOrDefault(""); val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "FitTok workout achievement${if (shareUrl.isNotBlank()) "\n$shareUrl" else ""}") }; context.startActivity(Intent.createChooser(share, "Share achievement")) } }, modifier = Modifier.align(Alignment.End)) { Text("Create achievement link", color = WorkoutInk) }
         }
     }
 }

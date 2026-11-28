@@ -46,6 +46,8 @@ data class FoodSearchResponse(val foods: List<ApiFoodEntry> = emptyList())
 data class ConnectionsResponse(val followers: List<ApiUser> = emptyList(), val following: List<ApiUser> = emptyList())
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 data class ChangeUsernameRequest(val username: String, val currentPassword: String)
+data class ShareRequest(val kind: String, val title: String, val value: String, val subtitle: String, val targetUrl: String = "")
+data class ShareResponse(val share: Map<String, Any> = emptyMap(), val url: String = "")
 data class GifApi(val id: String = "", val title: String = "", val url: String = "")
 data class GifResponse(val gifs: List<GifApi> = emptyList())
 
@@ -98,6 +100,7 @@ interface FitTokApi {
     @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
+    @POST("shares") suspend fun createShare(@retrofit2.http.Header("Authorization") auth: String, @Body request: ShareRequest): ShareResponse
     @PUT("calories/{date}/goal") suspend fun updateGoal(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Body request: Map<String, Int>): CalorieLogResponse
     @retrofit2.http.Streaming @GET("calories/export/csv") suspend fun exportCalories(@retrofit2.http.Header("Authorization") auth: String, @Query("from") from: String, @Query("to") to: String): ResponseBody
 }
