@@ -49,10 +49,12 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
 @Composable private fun RecipeFeedScreen(padding: PaddingValues, token: String, username: String, onBack: () -> Unit) {
     var recipes by remember { mutableStateOf(emptyList<RecipeApi>()) }
     var showCreate by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<RecipeApi?>(null) }
     val scope = rememberCoroutineScope()
     fun reload() { scope.launch { recipes = runCatching { ApiClient.service.recipes("Bearer $token").recipes }.getOrDefault(emptyList()) } }
     LaunchedEffect(Unit) { reload() }
-    if (showCreate) RecipeComposer(token, onClose = { showCreate = false }, onSaved = { showCreate = false; reload() })
+    if (showCreate) RecipeComposer(token, null, onClose = { showCreate = false }, onSaved = { showCreate = false; reload() })
+    else if (editing != null) RecipeComposer(token, editing, onClose = { editing = null }, onSaved = { editing = null; reload() })
     else Column(Modifier.fillMaxSize().padding(padding)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { TextButton(onClick = onBack) { Text("← More") }; Button(onClick = { showCreate = true }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk)) { Text("Create recipe") } }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -65,7 +67,7 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
                     if (recipe.ingredients.isNotEmpty()) Text("Ingredients: ${recipe.ingredients.joinToString { "${it.quantity} ${it.unit} ${it.name}" }}", color = ParityMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     if (recipe.instructions.isNotEmpty()) Text("${recipe.instructions.size} preparation steps", color = ParityMuted, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) { TextButton(onClick = { scope.launch { runCatching { ApiClient.service.likeRecipe("Bearer $token", recipe._id) }; liked = !liked } }) { Text(if (liked) "♥ Liked" else "♡ Like") }; OutlinedTextField(comment, { comment = it }, label = { Text("Comment") }, modifier = Modifier.weight(1f), singleLine = true); TextButton(enabled = comment.isNotBlank(), onClick = { scope.launch { runCatching { ApiClient.service.commentRecipe("Bearer $token", recipe._id, mapOf("text" to comment)); comment = "" } } }) { Text("Post") } }
-                    if (recipe.author != null) { Text("By @${recipe.author.username}", color = ParityMuted, fontSize = 12.sp); if (recipe.author.username == username || recipe.author.displayName == username) TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteRecipe("Bearer $token", recipe._id) }.onSuccess { reload() }.onFailure { status = "Could not delete recipe" } } }) { Text("Delete recipe", color = Color(0xFFFF765E)) } }
+                    if (recipe.author != null) { Text("By @${recipe.author.username}", color = ParityMuted, fontSize = 12.sp); if (recipe.author.username == username || recipe.author.displayName == username) { Row { TextButton(onClick = { editing = recipe }) { Text("Edit recipe") }; TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteRecipe("Bearer $token", recipe._id) }.onSuccess { reload() }.onFailure { status = "Could not delete recipe" } } }) { Text("Delete", color = Color(0xFFFF765E)) } } } }
                     if (status.isNotBlank()) Text(status, color = ParityMuted, fontSize = 12.sp)
                 } }
             }
@@ -73,16 +75,16 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
     }
 }
 
-@Composable private fun RecipeComposer(token: String, onClose: () -> Unit, onSaved: () -> Unit) {
-    val scope = rememberCoroutineScope(); var title by remember { mutableStateOf("") }; var description by remember { mutableStateOf("") }; var ingredients by remember { mutableStateOf("") }; var image by remember { mutableStateOf("") }; var status by remember { mutableStateOf("") }
+@Composable private fun RecipeComposer(token: String, initial: RecipeApi?, onClose: () -> Unit, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope(); var title by remember(initial?._id) { mutableStateOf(initial?.title ?: "") }; var description by remember(initial?._id) { mutableStateOf(initial?.description ?: "") }; var ingredients by remember(initial?._id) { mutableStateOf(initial?.ingredients?.joinToString(", ") { it.name } ?: "") }; var image by remember(initial?._id) { mutableStateOf(initial?.imageUrl ?: "") }; var status by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextButton(onClick = onClose) { Text("← Recipes") }; Text("Create recipe", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk)
+        TextButton(onClick = onClose) { Text("← Recipes") }; Text(if (initial == null) "Create recipe" else "Edit recipe", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk)
         OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(description, { description = it }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedTextField(ingredients, { ingredients = it }, label = { Text("Ingredients, separated by commas") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
         OutlinedTextField(image, { image = it }, label = { Text("Food image URL (https://)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Text("The website recipe API requires an image URL and at least one ingredient.", color = ParityMuted, fontSize = 12.sp)
-        Button(enabled = title.isNotBlank() && image.startsWith("http") && ingredients.isNotBlank(), onClick = { scope.launch { try { val parsed = ingredients.split(",").map { it.trim() }.filter { it.isNotBlank() }.map { RecipeIngredient(it) }; ApiClient.service.createRecipe("Bearer $token", RecipeCreateRequest(title.trim(), description.trim(), parsed, image.trim())); onSaved() } catch (e: Exception) { status = "Could not create recipe: ${e.message ?: "server error"}" } } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text("Publish recipe") }
+        Button(enabled = title.isNotBlank() && (initial != null || image.startsWith("http")) && ingredients.isNotBlank(), onClick = { scope.launch { try { val parsed = ingredients.split(",").map { it.trim() }.filter { it.isNotBlank() }.map { RecipeIngredient(it) }; if (initial == null) ApiClient.service.createRecipe("Bearer $token", RecipeCreateRequest(title.trim(), description.trim(), parsed, image.trim())) else ApiClient.service.updateRecipe("Bearer $token", initial._id, RecipeUpdateRequest(title.trim(), description.trim(), parsed)); onSaved() } catch (e: Exception) { status = "Could not save recipe: ${e.message ?: "server error"}" } } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text(if (initial == null) "Publish recipe" else "Save changes") }
         if (status.isNotBlank()) Text(status, color = Color(0xFFFF765E), fontSize = 12.sp)
     }
 }
