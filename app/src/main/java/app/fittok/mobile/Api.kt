@@ -31,7 +31,7 @@ data class ResetPasswordRequest(val email: String, val code: String, val newPass
 data class ProfileUpdateRequest(val displayName: String, val bio: String)
 data class VideoPost(val _id: String = "", val title: String = "", val description: String = "", val videoUrl: String = "", val thumbnail: String = "", val author: ApiUser? = null, val likes: List<String> = emptyList(), val views: Int = 0, val createdAt: String? = null)
 data class ConversationApi(val _id: String = "", val participants: List<ApiUser> = emptyList(), val lastMessage: MessageApi? = null, val unread: Int = 0)
-data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val sender: ApiUser? = null, val createdAt: String? = null)
+data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val mediaUrl: String = "", val sender: ApiUser? = null, val createdAt: String? = null)
 data class EgymExercise(val exercise: String, val reps: Int)
 data class EgymSessionRequest(val exercises: List<EgymExercise>, val totalReps: Int, val totalExercises: Int, val durationSeconds: Int, val bestExercise: String = "", val notes: String = "")
 data class RecipeApi(val _id: String = "", val title: String = "", val description: String = "", val imageUrl: String = "", val ingredients: List<String> = emptyList(), val instructions: List<String> = emptyList(), val author: ApiUser? = null, val likes: List<String> = emptyList())
@@ -45,6 +45,8 @@ data class FoodSearchResponse(val foods: List<ApiFoodEntry> = emptyList())
 data class ConnectionsResponse(val followers: List<ApiUser> = emptyList(), val following: List<ApiUser> = emptyList())
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 data class ChangeUsernameRequest(val username: String, val currentPassword: String)
+data class GifApi(val id: String = "", val title: String = "", val url: String = "")
+data class GifResponse(val gifs: List<GifApi> = emptyList())
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
@@ -68,6 +70,7 @@ interface FitTokApi {
     @POST("messages/conversations") suspend fun createConversation(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): ConversationApi
     @GET("messages/conversations/{id}/messages") suspend fun messages(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): List<MessageApi>
     @POST("messages/conversations/{id}/messages") suspend fun sendMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): MessageApi
+    @GET("messages/gifs") suspend fun gifs(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String = "fitness"): GifResponse
     @GET("users/{username}") suspend fun profile(@retrofit2.http.Header("Authorization") auth: String, @Path("username") username: String): Map<String, Any>
     @PUT("users/me/update") suspend fun updateProfile(@retrofit2.http.Header("Authorization") auth: String, @Body request: ProfileUpdateRequest): Map<String, ApiUser>
     @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
