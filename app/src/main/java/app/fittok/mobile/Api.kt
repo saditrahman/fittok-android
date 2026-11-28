@@ -52,6 +52,7 @@ data class FoodSearchResponse(val foods: List<ApiFoodEntry> = emptyList())
 data class ConnectionsResponse(val followers: List<ApiUser> = emptyList(), val following: List<ApiUser> = emptyList())
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 data class ChangeUsernameRequest(val username: String, val currentPassword: String)
+data class ChangeUsernameResponse(val message: String = "", val user: ApiUser? = null)
 data class ShareRequest(val kind: String, val title: String, val value: String, val subtitle: String, val targetUrl: String = "")
 data class ShareResponse(val share: Map<String, Any> = emptyMap(), val url: String = "")
 data class GifApi(val id: String = "", val title: String = "", val url: String = "")
@@ -91,7 +92,7 @@ interface FitTokApi {
     @PUT("users/me/update") suspend fun updateProfile(@retrofit2.http.Header("Authorization") auth: String, @Body request: ProfileUpdateRequest): Map<String, ApiUser>
     @Multipart @POST("users/me/avatar") suspend fun uploadAvatar(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part avatar: MultipartBody.Part): Map<String, ApiUser>
     @Multipart @POST("users/me/cover") suspend fun uploadCover(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part cover: MultipartBody.Part): Map<String, ApiUser>
-    @POST("users/me/change-username") suspend fun changeUsername(@retrofit2.http.Header("Authorization") auth: String, @Body request: ChangeUsernameRequest): Map<String, Any>
+    @POST("users/me/change-username") suspend fun changeUsername(@retrofit2.http.Header("Authorization") auth: String, @Body request: ChangeUsernameRequest): ChangeUsernameResponse
     @POST("users/me/request-email-change") suspend fun requestEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, String>
     @POST("users/me/confirm-email-change") suspend fun confirmEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("users/{id}/connections") suspend fun connections(@Path("id") id: String): ConnectionsResponse
