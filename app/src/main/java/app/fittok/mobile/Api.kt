@@ -89,6 +89,8 @@ interface FitTokApi {
     @POST("users/me/confirm-email-change") suspend fun confirmEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("users/{id}/connections") suspend fun connections(@Path("id") id: String): ConnectionsResponse
     @POST("users/{id}/follow") suspend fun followUser(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Boolean>
+    @POST("users/{id}/block") suspend fun blockUser(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
+    @GET("users/me/blocked") suspend fun blockedUsers(@retrofit2.http.Header("Authorization") auth: String): List<ApiUser>
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
     @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
     @POST("recipes") suspend fun createRecipe(@retrofit2.http.Header("Authorization") auth: String, @Body request: RecipeCreateRequest): RecipeApi
