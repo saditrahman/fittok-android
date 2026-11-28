@@ -41,6 +41,7 @@ data class SoundApi(val _id: String = "", val title: String = "", val artist: St
 data class WorkoutStatsApi(val summary: Map<String, Double> = emptyMap(), val topExercises: List<Map<String, Any>> = emptyList(), val jogSummary: Map<String, Double> = emptyMap())
 data class RecipeFeedResponse(val recipes: List<RecipeApi> = emptyList(), val total: Int = 0)
 data class SoundResponse(val sounds: List<SoundApi> = emptyList())
+data class FoodSearchResponse(val foods: List<ApiFoodEntry> = emptyList())
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
@@ -79,7 +80,7 @@ interface FitTokApi {
     @PUT("notifications/mark-read") suspend fun markNotificationsRead(@retrofit2.http.Header("Authorization") auth: String): Map<String, String>
     @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
-    @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): Map<String, Any>
+    @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
     @PUT("calories/{date}/goal") suspend fun updateGoal(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Body request: Map<String, Int>): CalorieLogResponse
 }
 
