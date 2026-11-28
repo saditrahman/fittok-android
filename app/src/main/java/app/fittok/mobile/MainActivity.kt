@@ -1,6 +1,8 @@
 package app.fittok.mobile
 
 import android.os.Bundle
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,7 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 
 private val Ink = Color(0xFF17231F)
 private val Muted = Color(0xFF718079)
@@ -65,6 +68,23 @@ private val Cream = Color(0xFFF7F8F2)
 private val Lime = Color(0xFFD5F45B)
 private val Mint = Color(0xFFE2F4E9)
 private val Coral = Color(0xFFFF765E)
+private val FitTokColors = lightColorScheme(
+    primary = Ink,
+    onPrimary = Color.White,
+    primaryContainer = Lime,
+    onPrimaryContainer = Ink,
+    secondary = Lime,
+    onSecondary = Ink,
+    secondaryContainer = Mint,
+    onSecondaryContainer = Ink,
+    background = Cream,
+    onBackground = Ink,
+    surface = Color.White,
+    onSurface = Ink,
+    surfaceVariant = Mint,
+    onSurfaceVariant = Muted,
+    outline = Color(0xFFDDE7DF)
+)
 
 data class FoodEntry(val id: Int, val meal: String, val name: String, val calories: Int, val protein: Int, val imageUrl: String)
 
@@ -84,7 +104,7 @@ fun FitTokApp() {
         FoodEntry(2, "Breakfast", "Berry yoghurt bowl", 280, 14, "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=600&q=85"),
         FoodEntry(3, "Lunch", "Salmon greens", 460, 32, "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=600&q=85")
     ) }
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = Ink, background = Cream)) {
+    MaterialTheme(colorScheme = FitTokColors) {
         Scaffold(
             containerColor = Cream,
             topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) },
@@ -119,7 +139,7 @@ private fun CaloriesScreen(padding: PaddingValues, entries: List<FoodEntry>, onA
     val total = entries.sumOf { it.calories }
     val goal = 2000
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) { Column { Text("Nutrition", color = Muted, fontSize = 14.sp); Text("Today", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold) }; Text("28 Nov", color = Muted, fontSize = 13.sp) } }
+        item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) { Column { Text("Nutrition", color = Muted, fontSize = 14.sp); Text("Today", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold) }; Text(LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM")), color = Muted, fontSize = 13.sp) } }
         item { CalorieSummary(total, goal) }
         item { Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Ink), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add food") } }
         listOf("Breakfast", "Lunch", "Dinner", "Snacks").forEach { meal ->
@@ -142,7 +162,12 @@ private fun MealSection(title: String, entries: List<FoodEntry>, onDelete: (Int)
 
 @Composable
 private fun FoodCard(entry: FoodEntry, onDelete: (Int) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(bottom = 9.dp)) { Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = entry.imageUrl, contentDescription = entry.name, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(entry.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${entry.calories} kcal · ${entry.protein}g protein", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp)) }; IconButton(onClick = { onDelete(entry.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove ${entry.name}", tint = Muted) } } }
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(bottom = 9.dp)) { Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { SubcomposeAsyncImage(model = entry.imageUrl, contentDescription = entry.name, contentScale = ContentScale.Crop, loading = { FoodImageFallback() }, error = { FoodImageFallback() }, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(entry.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${entry.calories} kcal · ${entry.protein}g protein", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp)) }; IconButton(onClick = { onDelete(entry.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove ${entry.name}", tint = Muted) } } }
+}
+
+@Composable
+private fun FoodImageFallback() {
+    Box(Modifier.fillMaxSize().background(Mint), contentAlignment = Alignment.Center) { Text("🥗", fontSize = 23.sp) }
 }
 
 @Composable
