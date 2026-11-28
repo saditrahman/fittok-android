@@ -118,7 +118,7 @@ fun FitTokApp() {
         scope.launch { loading = true; try { applyLog(ApiClient.service.calories("Bearer $currentToken", date)); message = "Synced with FitTok" } catch (error: Exception) { message = "Could not sync calories: ${error.message ?: "check your connection"}" } finally { loading = false } }
     }
 
-    LaunchedEffect(token) { token?.let { refreshCalories(it) } }
+        LaunchedEffect(token) { token?.let { refreshCalories(it); ReminderScheduler.schedule(context) } }
 
     MaterialTheme(colorScheme = FitTokColors) {
         if (token == null) {
