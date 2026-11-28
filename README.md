@@ -35,3 +35,9 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. To launch it from Android Studio, open this folder, let Gradle sync, choose an emulator/device, and press Run.
+
+The default API is the deployed FitTok server. For a locally running server, Android Emulator uses `10.0.2.2` to reach the host machine:
+
+```powershell
+.\gradlew.bat assembleDebug -PfittokApiBaseUrl=http://10.0.2.2:5000/api/
+```
