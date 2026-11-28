@@ -14,6 +14,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Multipart
 import retrofit2.http.Path
 import retrofit2.http.Query
+import com.google.gson.annotations.SerializedName
 
 data class ApiUser(val _id: String = "", val username: String = "", val displayName: String = "", val email: String = "", val bio: String = "", val avatar: String = "", val coverPhoto: String = "", val followers: List<String> = emptyList(), val following: List<String> = emptyList())
 data class AuthResponse(val token: String = "", val user: ApiUser? = null, val pendingId: String? = null, val email: String? = null, val emailVerificationRequired: Boolean = false)
@@ -35,7 +36,7 @@ data class ConversationApi(val _id: String = "", val participants: List<ApiUser>
 data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val mediaUrl: String = "", val sender: ApiUser? = null, val createdAt: String? = null)
 data class EgymExercise(val exercise: String, val reps: Int)
 data class EgymSessionRequest(val exercises: List<EgymExercise>, val totalReps: Int, val totalExercises: Int, val durationSeconds: Int, val bestExercise: String = "", val notes: String = "")
-data class RecipeApi(val _id: String = "", val title: String = "", val description: String = "", val imageUrl: String = "", val ingredients: List<String> = emptyList(), val instructions: List<String> = emptyList(), val author: ApiUser? = null, val likes: List<String> = emptyList())
+data class RecipeApi(val _id: String = "", val title: String = "", val description: String = "", @SerializedName("image") val imageUrl: String = "", val ingredients: List<RecipeIngredient> = emptyList(), val instructions: List<String> = emptyList(), val author: ApiUser? = null, val likes: List<String> = emptyList())
 data class NotificationApi(val _id: String = "", val type: String = "", val message: String = "", val sender: ApiUser? = null, val read: Boolean = false, val createdAt: String? = null)
 data class CommentApi(val _id: String = "", val text: String = "", val author: ApiUser? = null, val likes: List<String> = emptyList(), val createdAt: String? = null)
 data class SoundApi(val _id: String = "", val title: String = "", val artist: String = "", val audioUrl: String = "", val usageCount: Int = 0, val owner: ApiUser? = null)
@@ -50,6 +51,9 @@ data class ShareRequest(val kind: String, val title: String, val value: String, 
 data class ShareResponse(val share: Map<String, Any> = emptyMap(), val url: String = "")
 data class GifApi(val id: String = "", val title: String = "", val url: String = "")
 data class GifResponse(val gifs: List<GifApi> = emptyList())
+data class RecipeIngredient(val name: String, val quantity: Double = 1.0, val unit: String = "serving")
+data class RecipeCreateRequest(val title: String, val description: String = "", val ingredients: List<RecipeIngredient>, val image: String)
+data class RecipeUpdateRequest(val title: String, val description: String = "", val ingredients: List<RecipeIngredient>)
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
@@ -59,6 +63,7 @@ interface FitTokApi {
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): AuthResponse
     @POST("auth/forgot-password") suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Map<String, String>
     @POST("auth/reset-password") suspend fun resetPassword(@Body request: ResetPasswordRequest): Map<String, String>
+    @retrofit2.http.DELETE("auth/delete-account") suspend fun deleteAccount(@retrofit2.http.Header("Authorization") auth: String): Map<String, String>
     @GET("auth/me") suspend fun me(@retrofit2.http.Header("Authorization") auth: String): AuthResponse
     @GET("calories/{date}") suspend fun calories(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String): CalorieLogResponse
     @POST("calories/{date}/{meal}") suspend fun addFood(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Path("meal") meal: String, @Body request: FoodRequest): CalorieLogResponse
@@ -83,8 +88,12 @@ interface FitTokApi {
     @POST("users/me/request-email-change") suspend fun requestEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, String>
     @POST("users/me/confirm-email-change") suspend fun confirmEmailChange(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("users/{id}/connections") suspend fun connections(@Path("id") id: String): ConnectionsResponse
+    @POST("users/{id}/follow") suspend fun followUser(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Boolean>
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
     @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
+    @POST("recipes") suspend fun createRecipe(@retrofit2.http.Header("Authorization") auth: String, @Body request: RecipeCreateRequest): RecipeApi
+    @PUT("recipes/{id}") suspend fun updateRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: RecipeUpdateRequest): RecipeApi
+    @DELETE("recipes/{id}") suspend fun deleteRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @POST("recipes/{id}/like") suspend fun likeRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, Any>
     @POST("recipes/{id}/comment") suspend fun commentRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): Map<String, Any>
     @GET("sounds") suspend fun sounds(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("q") query: String = ""): SoundResponse
@@ -101,6 +110,7 @@ interface FitTokApi {
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
     @POST("shares") suspend fun createShare(@retrofit2.http.Header("Authorization") auth: String, @Body request: ShareRequest): ShareResponse
+    @GET("shares/{slug}") suspend fun getShare(@Path("slug") slug: String): Map<String, Any>
     @PUT("calories/{date}/goal") suspend fun updateGoal(@retrofit2.http.Header("Authorization") auth: String, @Path("date") date: String, @Body request: Map<String, Int>): CalorieLogResponse
     @retrofit2.http.Streaming @GET("calories/export/csv") suspend fun exportCalories(@retrofit2.http.Header("Authorization") auth: String, @Query("from") from: String, @Query("to") to: String): ResponseBody
 }
