@@ -60,7 +60,7 @@ data class GifResponse(val gifs: List<GifApi> = emptyList())
 data class RecipeIngredient(val name: String, val quantity: Double = 1.0, val unit: String = "serving", val link: String = "", val processed: Boolean = false)
 data class RecipeCreateRequest(val title: String, val description: String = "", val ingredients: List<RecipeIngredient>, val image: String, val ingredientLinks: List<String> = emptyList(), val dietTags: List<String> = emptyList(), val processed: Boolean = false, val goal: String = "maintain", val calories: Double = 0.0)
 data class RecipeUpdateRequest(val title: String, val description: String = "", val ingredients: List<RecipeIngredient>, val ingredientLinks: List<String> = emptyList(), val dietTags: List<String> = emptyList(), val processed: Boolean = false, val goal: String = "maintain", val calories: Double = 0.0)
-data class UserPreferences(val completed: Boolean = false, val diet: String = "none", val goal: String = "maintain", val caloriePreference: Int = 2000, val organic: Boolean = false, val processed: Boolean = true, val mealRoutine: MealRoutine = MealRoutine())
+data class UserPreferences(val completed: Boolean = false, val diet: String = "none", val cuisines: List<String> = emptyList(), val goal: String = "maintain", val caloriePreference: Int = 2000, val organic: Boolean = false, val processed: Boolean = true, val mealRoutine: MealRoutine = MealRoutine())
 data class MealRoutine(val breakfast: Boolean = false, val lunch: Boolean = false, val dinner: Boolean = false)
 data class TwilioTokenResponse(val token: String = "", val identity: String = "", val roomName: String = "")
 
