@@ -38,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -111,6 +112,8 @@ fun FitTokApp() {
     var message by remember { mutableStateOf("") }
     var calorieGoal by remember { mutableIntStateOf(2000) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var showPreferences by remember { mutableStateOf(false) }
+    var checkingPreferences by remember { mutableStateOf(false) }
     val date = selectedDate.format(DateTimeFormatter.ISO_DATE)
 
     fun applyLog(log: CalorieLogResponse) {
@@ -132,6 +135,9 @@ fun FitTokApp() {
             }, onRegistered = { auth -> session.save(auth); token = auth.token; username = session.username })
             return@MaterialTheme
         }
+        LaunchedEffect(token) { token?.let { checkingPreferences = true; showPreferences = runCatching { !ApiClient.service.preferences("Bearer $it").completed }.getOrDefault(false); checkingPreferences = false } }
+        if (checkingPreferences) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@MaterialTheme }
+        if (showPreferences) { PreferencesOnboarding(token!!, onComplete = { showPreferences = false }); return@MaterialTheme }
         LaunchedEffect(token) { token?.let { SocketManager.connect(it) } }
         DisposableEffect(token) {
             val callListener = Emitter.Listener { args ->
@@ -195,7 +201,7 @@ private fun FoodCard(entry: FoodEntry, onDelete: (FoodEntry) -> Unit) { Card(col
 private fun FoodImageFallback() { Box(Modifier.fillMaxSize().background(Mint), contentAlignment = Alignment.Center) { Text("🥗", fontSize = 23.sp) } }
 
 @Composable
-private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, FoodRequest) -> Unit) { var name by remember { mutableStateOf("") }; var calories by remember { mutableStateOf("") }; var imageUrl by remember { mutableStateOf("") }; var meal by remember { mutableStateOf("snacks") }; AlertDialog(onDismissRequest = onDismiss, title = { Text("Add food") }, text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { OutlinedTextField(name, { name = it }, label = { Text("Food name") }, singleLine = true); OutlinedTextField(calories, { calories = it.filter(Char::isDigit) }, label = { Text("Calories") }, singleLine = true); OutlinedTextField(imageUrl, { imageUrl = it }, label = { Text("Food image URL (optional)") }, singleLine = true); Text("Meal", color = Muted, fontSize = 12.sp); Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("breakfast", "lunch", "dinner", "snacks").forEach { option -> TextButton(onClick = { meal = option }) { Text(option.replaceFirstChar { it.uppercase() }, color = if (meal == option) Ink else Muted, fontWeight = if (meal == option) FontWeight.Bold else FontWeight.Normal) } } } } }, confirmButton = { TextButton(enabled = name.isNotBlank() && calories.toIntOrNull() != null, onClick = { onSave(meal, FoodRequest(name = name.trim(), imageUrl = imageUrl.trim(), calories = calories.toDouble())) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }) }
+private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, FoodRequest) -> Unit) { var name by remember { mutableStateOf("") }; var calories by remember { mutableStateOf("") }; var imageUrl by remember { mutableStateOf("") }; var barcode by remember { mutableStateOf("") }; var showScanner by remember { mutableStateOf(false) }; var meal by remember { mutableStateOf("snacks") }; AlertDialog(onDismissRequest = onDismiss, title = { Text("Add food") }, text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { OutlinedTextField(name, { name = it }, label = { Text("Food name") }, singleLine = true); OutlinedTextField(calories, { calories = it.filter(Char::isDigit) }, label = { Text("Calories") }, singleLine = true); OutlinedTextField(imageUrl, { imageUrl = it }, label = { Text("Food image URL (optional)") }, singleLine = true); OutlinedTextField(barcode, { barcode = it.filter(Char::isDigit) }, label = { Text("Barcode (optional)") }, singleLine = true); OutlinedButton(onClick = { showScanner = true }, modifier = Modifier.fillMaxWidth()) { Text("Scan barcode") }; Text("Meal", color = Muted, fontSize = 12.sp); Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("breakfast", "lunch", "dinner", "snacks").forEach { option -> TextButton(onClick = { meal = option }) { Text(option.replaceFirstChar { it.uppercase() }, color = if (meal == option) Ink else Muted, fontWeight = if (meal == option) FontWeight.Bold else FontWeight.Normal) } } } } }, confirmButton = { TextButton(enabled = name.isNotBlank() && calories.toIntOrNull() != null, onClick = { onSave(meal, FoodRequest(name = name.trim(), imageUrl = imageUrl.trim(), barcode = barcode, calories = calories.toDouble())) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }); if (showScanner) BarcodeScannerDialog(onResult = { barcode = it; showScanner = false }, onDismiss = { showScanner = false }) }
 
 @Composable
 private fun ProfileScreen(padding: PaddingValues, username: String, onLogout: () -> Unit) { Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Box(Modifier.size(86.dp).clip(CircleShape).background(Coral), contentAlignment = Alignment.Center) { Text(username.firstOrNull()?.uppercase() ?: "S", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color.White) }; Text(username, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp)); Text("Connected to your FitTok account", color = Muted, modifier = Modifier.padding(top = 8.dp)); TextButton(onClick = onLogout, modifier = Modifier.padding(top = 20.dp)) { Text("Sign out", color = Coral) } } }
