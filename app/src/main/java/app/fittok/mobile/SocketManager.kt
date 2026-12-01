@@ -7,6 +7,7 @@ import org.json.JSONObject
 /** Authenticated Socket.IO connection shared by collaboration and call features. */
 object SocketManager {
     private var socket: Socket? = null
+    private val onlineUserIds = mutableSetOf<String>()
 
     fun connect(token: String): Socket {
         socket?.let { if (it.connected()) return it; it.disconnect() }
@@ -16,10 +17,17 @@ object SocketManager {
             transports = arrayOf("websocket")
             auth = mapOf("token" to token)
         }
-        return IO.socket(BuildConfig.SOCKET_BASE_URL, options).also { socket = it; it.connect() }
+        return IO.socket(BuildConfig.SOCKET_BASE_URL, options).also {
+            socket = it
+            it.on("online_users_list") { args -> val ids = (args.firstOrNull() as? JSONObject)?.optJSONArray("userIds"); synchronized(onlineUserIds) { onlineUserIds.clear(); for (i in 0 until (ids?.length() ?: 0)) ids?.optString(i)?.let(onlineUserIds::add) } }
+            it.on("user_online") { args -> (args.firstOrNull() as? JSONObject)?.optString("userId")?.let { id -> synchronized(onlineUserIds) { onlineUserIds.add(id) } } }
+            it.on("user_offline") { args -> (args.firstOrNull() as? JSONObject)?.optString("userId")?.let { id -> synchronized(onlineUserIds) { onlineUserIds.remove(id) } } }
+            it.connect()
+        }
     }
 
     fun current(): Socket? = socket
+    fun onlineUsers(): Set<String> = synchronized(onlineUserIds) { onlineUserIds.toSet() }
     fun emit(event: String, payload: JSONObject) { socket?.emit(event, payload) }
-    fun disconnect() { socket?.disconnect(); socket = null }
+    fun disconnect() { socket?.disconnect(); socket = null; synchronized(onlineUserIds) { onlineUserIds.clear() } }
 }

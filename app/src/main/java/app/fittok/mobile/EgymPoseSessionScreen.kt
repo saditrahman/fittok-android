@@ -118,7 +118,7 @@ fun EgymPoseSessionScreen(padding: androidx.compose.foundation.layout.PaddingVal
     var collabConversation by remember { mutableStateOf("") }
     var sharedStats by remember { mutableStateOf("No partner joined") }
     var showShareCard by remember { mutableStateOf(false) }
-    var onlineIds by remember { mutableStateOf(emptySet<String>()) }
+    var onlineIds by remember { mutableStateOf(SocketManager.onlineUsers()) }
     var incomingCallFrom by remember { mutableStateOf<String?>(null) }
     var incomingCallRoom by remember { mutableStateOf("") }
     var activeCallRoom by remember { mutableStateOf<String?>(null) }
