@@ -131,7 +131,7 @@ fun TwilioVideoCallScreen(token: String, conversationId: String, onClose: () -> 
     LaunchedEffect(Unit) { if (!granted) permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
     LaunchedEffect(granted, localView, remoteView) { if (granted && localView != null && remoteView != null) { runCatching { val response = ApiClient.service.twilioVideoToken("Bearer $token", mapOf("roomName" to "fittok-$conversationId")); controller.connect(response.token, response.roomName, localView!!, remoteView!!, { status = it }) }.onFailure { status = "Twilio unavailable: ${it.message ?: "check Render variables"}" } } }
     LaunchedEffect(status) {
-        if (status == "Connected") {
+        if (status == "Connected" || status.contains("Ringing") || status.contains("Connecting")) {
             while (true) { delay(1000); elapsedSeconds += 1 }
         }
     }
