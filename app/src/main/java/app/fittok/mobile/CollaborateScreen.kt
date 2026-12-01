@@ -71,7 +71,7 @@ fun CollaborateScreen(padding: PaddingValues, token: String, username: String) {
     }
 
     if (calling) {
-        VideoCallScreen(socket, incomingFrom ?: target, conversation, incomingOffer, onClose = { calling = false; incomingOffer = null })
+        TwilioVideoCallScreen(token, conversation, onClose = { calling = false; incomingOffer = null })
         return
     }
     Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

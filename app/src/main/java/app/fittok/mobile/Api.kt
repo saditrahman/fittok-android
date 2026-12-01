@@ -62,6 +62,7 @@ data class RecipeCreateRequest(val title: String, val description: String = "", 
 data class RecipeUpdateRequest(val title: String, val description: String = "", val ingredients: List<RecipeIngredient>, val ingredientLinks: List<String> = emptyList(), val dietTags: List<String> = emptyList(), val processed: Boolean = false, val goal: String = "maintain", val calories: Double = 0.0)
 data class UserPreferences(val completed: Boolean = false, val diet: String = "none", val goal: String = "maintain", val caloriePreference: Int = 2000, val organic: Boolean = false, val processed: Boolean = true, val mealRoutine: MealRoutine = MealRoutine())
 data class MealRoutine(val breakfast: Boolean = false, val lunch: Boolean = false, val dinner: Boolean = false)
+data class TwilioTokenResponse(val token: String = "", val identity: String = "", val roomName: String = "")
 
 interface FitTokApi {
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
@@ -104,6 +105,7 @@ interface FitTokApi {
     @GET("users/me/blocked") suspend fun blockedUsers(@retrofit2.http.Header("Authorization") auth: String): List<ApiUser>
     @GET("users/me/preferences") suspend fun preferences(@retrofit2.http.Header("Authorization") auth: String): UserPreferences
     @retrofit2.http.PUT("users/me/preferences") suspend fun savePreferences(@retrofit2.http.Header("Authorization") auth: String, @Body preferences: UserPreferences): UserPreferences
+    @POST("twilio/video-token") suspend fun twilioVideoToken(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): TwilioTokenResponse
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
     @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
     @POST("recipes") suspend fun createRecipe(@retrofit2.http.Header("Authorization") auth: String, @Body request: RecipeCreateRequest): RecipeApi

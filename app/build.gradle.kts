@@ -47,5 +47,6 @@ dependencies {
     implementation("androidx.camera:camera-video:1.5.2")
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.twilio:video-android:7.10.6")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
