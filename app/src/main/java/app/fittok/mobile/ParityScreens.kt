@@ -57,6 +57,7 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
     var recipes by remember { mutableStateOf(emptyList<RecipeApi>()) }
     var showCreate by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<RecipeApi?>(null) }
+    var deleteRecipe by remember { mutableStateOf<RecipeApi?>(null) }
     val scope = rememberCoroutineScope()
     fun reload() { scope.launch { recipes = runCatching { ApiClient.service.recipes("Bearer $token").recipes }.getOrDefault(emptyList()) } }
     LaunchedEffect(Unit) { reload() }
@@ -74,12 +75,13 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
                     if (recipe.ingredients.isNotEmpty()) Text("Ingredients: ${recipe.ingredients.joinToString { "${it.quantity} ${it.unit} ${it.name}" }}", color = ParityMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     if (recipe.instructions.isNotEmpty()) Text("${recipe.instructions.size} preparation steps", color = ParityMuted, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) { TextButton(onClick = { scope.launch { runCatching { ApiClient.service.likeRecipe("Bearer $token", recipe._id) }; liked = !liked } }) { Text(if (liked) "♥ Liked" else "♡ Like") }; OutlinedTextField(comment, { comment = it }, label = { Text("Comment") }, modifier = Modifier.weight(1f), singleLine = true); TextButton(enabled = comment.isNotBlank(), onClick = { scope.launch { runCatching { ApiClient.service.commentRecipe("Bearer $token", recipe._id, mapOf("text" to comment)); comment = "" } } }) { Text("Post") } }
-                    if (recipe.author != null) { Text("By @${recipe.author.username}", color = ParityMuted, fontSize = 12.sp); if (recipe.author.username == username || recipe.author.displayName == username) { Row { TextButton(onClick = { editing = recipe }) { Text("Edit recipe") }; TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteRecipe("Bearer $token", recipe._id) }.onSuccess { reload() }.onFailure { status = "Could not delete recipe" } } }) { Text("Delete", color = Color(0xFFFF765E)) } } } }
+                    if (recipe.author != null) { Text("By @${recipe.author.username}", color = ParityMuted, fontSize = 12.sp); if (recipe.author.username == username || recipe.author.displayName == username) { Row { TextButton(onClick = { editing = recipe }) { Text("Edit recipe") }; TextButton(onClick = { deleteRecipe = recipe }) { Text("Delete", color = Color(0xFFFF765E)) } } } }
                     if (status.isNotBlank()) Text(status, color = ParityMuted, fontSize = 12.sp)
                 } }
             }
         }
     }
+    deleteRecipe?.let { recipe -> AlertDialog(onDismissRequest = { deleteRecipe = null }, title = { Text("Delete recipe?") }, text = { Text("This will permanently remove your recipe.") }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteRecipe("Bearer $token", recipe._id) }.onSuccess { reload() }.onFailure { }.also { deleteRecipe = null } } }) { Text("Delete", color = Color(0xFFFF765E)) } }, dismissButton = { TextButton(onClick = { deleteRecipe = null }) { Text("Cancel") } }) }
 }
 
 @Composable private fun RecipeComposer(token: String, initial: RecipeApi?, onClose: () -> Unit, onSaved: () -> Unit) {
