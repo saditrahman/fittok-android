@@ -117,7 +117,7 @@ private fun formatCallTime(seconds: Int): String {
 }
 
 @Composable
-fun TwilioVideoCallScreen(token: String, conversationId: String, onClose: () -> Unit) {
+fun TrainingVideoPanel(token: String, roomName: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val controller = remember { TwilioVideoCallController(context) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
@@ -129,14 +129,14 @@ fun TwilioVideoCallScreen(token: String, conversationId: String, onClose: () -> 
     var cameraEnabled by remember { mutableStateOf(true) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result -> granted = result.values.all { it } }
     LaunchedEffect(Unit) { if (!granted) permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
-    LaunchedEffect(granted, localView, remoteView) { if (granted && localView != null && remoteView != null) { runCatching { val response = ApiClient.service.twilioVideoToken("Bearer $token", mapOf("roomName" to "fittok-$conversationId")); controller.connect(response.token, response.roomName, localView!!, remoteView!!, { status = it }) }.onFailure { status = "Twilio unavailable: ${it.message ?: "check Render variables"}" } } }
+    LaunchedEffect(granted, localView, remoteView) { if (granted && localView != null && remoteView != null) { runCatching { val response = ApiClient.service.twilioVideoToken("Bearer $token", mapOf("roomName" to roomName)); controller.connect(response.token, response.roomName, localView!!, remoteView!!, { status = it }) }.onFailure { status = "Twilio unavailable: ${it.message ?: "check Render variables"}" } } }
     LaunchedEffect(status) {
         if (status == "Connected" || status.contains("Ringing") || status.contains("Connecting")) {
             while (true) { delay(1000); elapsedSeconds += 1 }
         }
     }
     DisposableEffect(Unit) { onDispose { controller.close() } }
-    Column(Modifier.fillMaxSize().background(Color(0xFF101214)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.background(Color(0xFF101214)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF171A1F))) {
             AndroidView(
                 factory = { FrameLayout(it).apply {
@@ -145,12 +145,12 @@ fun TwilioVideoCallScreen(token: String, conversationId: String, onClose: () -> 
                     remoteView = remote
                     localView = local
                     addView(remote, FrameLayout.LayoutParams(-1, -1))
-                    addView(local, FrameLayout.LayoutParams(280, 360, android.view.Gravity.TOP or android.view.Gravity.END).apply { setMargins(0, 24, 18, 0) })
+                    addView(local, FrameLayout.LayoutParams(120, 155, android.view.Gravity.TOP or android.view.Gravity.END).apply { setMargins(0, 24, 18, 0) })
                 } },
                 modifier = Modifier.fillMaxSize()
             )
             Column(Modifier.align(Alignment.TopStart).padding(18.dp)) {
-                Text("FitTok video call", color = Color.White)
+                Text("Training video", color = Color.White)
                 Text(status, color = Color.White)
                 if (status == "Connected") Text(formatCallTime(elapsedSeconds), color = Color.White)
                 else if (status.contains("Ringing") || status.contains("Connecting")) Text(formatCallTime(elapsedSeconds), color = Color.White)
@@ -163,7 +163,6 @@ fun TwilioVideoCallScreen(token: String, conversationId: String, onClose: () -> 
             OutlinedButton(onClick = { muted = !muted; controller.setMuted(muted) }, modifier = Modifier.weight(1f)) { Text(if (muted) "Unmute" else "Mute") }
             OutlinedButton(onClick = { cameraEnabled = !cameraEnabled; controller.setCameraEnabled(cameraEnabled) }, modifier = Modifier.weight(1f)) { Text(if (cameraEnabled) "Camera off" else "Camera on") }
         }
-        Button(onClick = { status = "Call ended"; onClose() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) { Text("End call") }
         Spacer(Modifier.size(2.dp))
     }
 }

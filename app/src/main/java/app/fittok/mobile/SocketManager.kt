@@ -7,10 +7,15 @@ import org.json.JSONObject
 /** Authenticated Socket.IO connection shared by collaboration and call features. */
 object SocketManager {
     private var socket: Socket? = null
+    private var connectedToken: String? = null
     private val onlineUserIds = mutableSetOf<String>()
 
     fun connect(token: String): Socket {
-        socket?.let { if (it.connected()) return it; it.disconnect() }
+        socket?.let {
+            if (connectedToken == token) return it
+            it.disconnect()
+        }
+        connectedToken = token
         val options = IO.Options().apply {
             forceNew = true
             reconnection = true
@@ -29,5 +34,5 @@ object SocketManager {
     fun current(): Socket? = socket
     fun onlineUsers(): Set<String> = synchronized(onlineUserIds) { onlineUserIds.toSet() }
     fun emit(event: String, payload: JSONObject) { socket?.emit(event, payload) }
-    fun disconnect() { socket?.disconnect(); socket = null; synchronized(onlineUserIds) { onlineUserIds.clear() } }
+    fun disconnect() { socket?.disconnect(); socket = null; connectedToken = null; synchronized(onlineUserIds) { onlineUserIds.clear() } }
 }
