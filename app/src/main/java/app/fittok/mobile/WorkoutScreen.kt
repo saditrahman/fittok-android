@@ -1,5 +1,12 @@
 package app.fittok.mobile
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import java.time.Instant
+import java.util.UUID
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -32,6 +39,18 @@ fun WorkoutScreen(padding: PaddingValues, token: String, username: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
+    var permitted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context,
+        Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) }
+    var runId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var startedAt by remember { mutableStateOf(Instant.now().toString()) }
+    val route = remember { mutableStateListOf<AndroidRouteSample>() }
+    var metres by remember { mutableDoubleStateOf(0.0) }
+    var saving by remember { mutableStateOf(false) }
+    var savedRun by remember { mutableStateOf(false) }
+    var owner by remember(token) { mutableStateOf<String?>(null) }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permitted = it[Manifest.permission.ACCESS_FINE_LOCATION] == true
+    }
     var elapsed by remember { mutableIntStateOf(0) }
     var steps by remember { mutableIntStateOf(0) }
     var distance by remember { mutableStateOf("0.00") }
@@ -39,7 +58,17 @@ fun WorkoutScreen(padding: PaddingValues, token: String, username: String) {
     var status by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<WorkoutSessionApi>()) }
     LaunchedEffect(running) { while (running) { delay(1000); elapsed++ } }
-    LaunchedEffect(Unit) { try { history = ApiClient.service.workoutSessions("Bearer $token").sessions } catch (_: Exception) {} }
+    LaunchedEffect(token) {
+        try {
+            owner = ApiClient.service.me("Bearer $token").user?._id
+            history = ApiClient.service.workoutSessions("Bearer $token").sessions
+        } catch (_: Exception) {}
+    }
+    ObserveTrainingRoute(running && permitted, onSample = { point, delta, newSegment ->
+        metres += delta
+        route.add(AndroidRouteSample(point.latitude, point.longitude, metres, elapsed.toDouble(), newSegment))
+        distance = String.format(Locale.US, "%.3f", metres / 1000)
+    }, onError = { status = it })
     val distanceValue = distance.toDoubleOrNull() ?: 0.0
     val pace = if (distanceValue > 0) elapsed / 60.0 / distanceValue else 0.0
 
@@ -66,8 +95,24 @@ fun WorkoutScreen(padding: PaddingValues, token: String, username: String) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { running = !running }, colors = ButtonDefaults.buttonColors(containerColor = if (running) WorkoutCoral else WorkoutInk), modifier = Modifier.weight(1f)) { Text(if (running) "Pause" else "Start") }
-                TextButton(enabled = elapsed > 0, onClick = { running = false; elapsed = 0 }) { Text("Reset", color = WorkoutMuted) }
+                Button(enabled = !savedRun && !saving, onClick = {
+                    if (!running && elapsed == 0) startedAt = Instant.now().toString()
+                    running = !running
+                    if (running && !permitted) locationPermission.launch(arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }, colors = ButtonDefaults.buttonColors(containerColor = if (running) WorkoutCoral else WorkoutInk), modifier = Modifier.weight(1f)) { Text(if (running) "Pause" else "Start") }
+                TextButton(enabled = elapsed > 0 && !saving, onClick = {
+                    running = false
+                    elapsed = 0
+                    steps = 0
+                    metres = 0.0
+                    distance = "0.00"
+                    calories = "0"
+                    route.clear()
+                    runId = UUID.randomUUID().toString()
+                    savedRun = false
+                    status = ""
+                }) { Text("Reset", color = WorkoutMuted) }
             }
         }
         item {
@@ -80,15 +125,23 @@ fun WorkoutScreen(padding: PaddingValues, token: String, username: String) {
                 }
             }
         }
+        if (route.isNotEmpty()) item {
+            TrainingRouteMap(route, Modifier.fillMaxWidth().height(220.dp))
+        }
         item {
-            Button(enabled = !running && elapsed > 0, onClick = {
+            Button(enabled = !running && elapsed > 0 && !saving && !savedRun, onClick = {
+                saving = true
                 scope.launch {
                     status = "Saving session…"
                     try {
-                        val saved = ApiClient.service.saveJogSession("Bearer $token", JogSessionRequest(steps, distanceValue, calories.toDoubleOrNull() ?: 0.0, elapsed))
+                        val saved = ApiClient.service.saveJogSession("Bearer $token", JogSessionRequest(steps, distanceValue, calories.toDoubleOrNull() ?: 0.0, elapsed, runId, startedAt))
                         history = listOf(saved) + history
-                        status = "Session saved"
+                        savedRun = true
+                        val account = owner
+                        if (account != null && saved._id != null) LocalTrainingStore(context, account).saveRoute(saved._id, route.toList())
+                        status = "Session saved. Reset to start a new run."
                     } catch (error: Exception) { status = "Could not save: ${error.message ?: "check your connection"}" }
+                    finally { saving = false }
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = WorkoutInk), modifier = Modifier.fillMaxWidth()) { Text("Save workout") }
         }
