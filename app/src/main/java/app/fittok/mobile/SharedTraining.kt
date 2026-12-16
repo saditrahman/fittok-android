@@ -532,11 +532,11 @@ internal fun TrainingStepCounter(tracking: Boolean, onSteps: (Int) -> Unit) {
 
 @Composable
 internal fun ObserveTrainingRoute(active: Boolean, onSample: (Location, Double, Boolean) -> Unit,
-                                  onError: (String) -> Unit) {
+                                  onError: (String) -> Unit, maximumSpeed: Double = 12.0) {
     val context = LocalContext.current
     val callback by rememberUpdatedState(onSample)
     val errors by rememberUpdatedState(onError)
-    DisposableEffect(active) {
+    DisposableEffect(active, maximumSpeed) {
         var stop: (() -> Unit)? = null
         if (active) {
             val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -550,7 +550,7 @@ internal fun ObserveTrainingRoute(active: Boolean, onSample: (Location, Double, 
                     val distance = previous.distanceTo(point).toDouble()
                     val seconds = (point.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1e9
                     if (!distance.isFinite() || seconds <= 0 || distance < 4) return@LocationListener
-                    if (seconds > 30 || distance > maxOf(30.0, 12 * seconds)) newSegment = true
+                    if (seconds > 30 || distance > maxOf(30.0, maximumSpeed * seconds)) newSegment = true
                     else delta = distance
                 }
                 last = point

@@ -97,20 +97,32 @@ data class FoodEntry(val id: String, val meal: String, val mealKey: String, val 
 
 class MainActivity : ComponentActivity() {
     private val training by viewModels<SharedTrainingViewModel>()
+    private var notificationConversation by mutableStateOf<String?>(null)
+    private fun openNotification(intent: Intent) {
+        notificationConversation = intent.getStringExtra("conversationId")
+            ?.takeIf { it.matches(Regex("[a-f0-9]{24}")) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openNotification(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseBootstrap.initialize(this)
+        FitTokFirebaseMessagingService.createChannels(this)
         if (savedInstanceState == null && android.os.Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
         }
-        setContent { FitTokApp(training) }
+        openNotification(intent)
+        setContent { FitTokApp(training, notificationConversation) { notificationConversation = null } }
     }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun FitTokApp(training: SharedTrainingViewModel) {
+private fun FitTokApp(training: SharedTrainingViewModel, notificationConversation: String?, consumeNotification: () -> Unit) {
     val context = LocalContext.current
     val session = remember { Session(context) }
     val entries = remember { mutableStateListOf<FoodEntry>() }
@@ -118,6 +130,9 @@ private fun FitTokApp(training: SharedTrainingViewModel) {
     var token by remember { mutableStateOf(session.token) }
     var username by remember { mutableStateOf(session.username) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(notificationConversation, token) {
+        if (notificationConversation != null && token != null) selectedTab = 2
+    }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var calorieGoal by remember { mutableIntStateOf(2000) }
@@ -175,11 +190,9 @@ private fun FitTokApp(training: SharedTrainingViewModel) {
             } else when (selectedTab) {
                 0 -> FeedScreen(padding, token!!, username)
                 1 -> CaloriesScreen(padding, entries, loading, message, token!!, date, calorieGoal, onDateChange = { selectedDate = LocalDate.parse(it) }, onGoal = { goal -> scope.launch { runCatching { applyLog(ApiClient.service.updateGoal("Bearer ${token!!}", date, mapOf("calorieGoal" to goal))) }.onFailure { message = "Could not update goal" } } }, onExport = { scope.launch { runCatching { ApiClient.service.exportCalories("Bearer ${token!!}", date, date).string() }.onSuccess { csv -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/csv"; putExtra(Intent.EXTRA_TEXT, csv) }, "Share calorie CSV")) }.onFailure { message = "Could not export calories" } } }, onAdd = { meal, food -> token?.let { current -> scope.launch { loading = true; try { applyLog(ApiClient.service.addFood("Bearer $current", date, meal, food)); message = "Food saved to your account" } catch (error: Exception) { message = "Could not save food: ${error.message ?: "check your connection"}" } finally { loading = false } } } }, onDelete = { entry -> token?.let { current -> scope.launch { loading = true; try { if (entry.id.startsWith("local-")) entries.remove(entry) else applyLog(ApiClient.service.deleteFood("Bearer $current", date, entry.mealKey, entry.id)); message = "Food removed" } catch (error: Exception) { message = "Could not remove food: ${error.message ?: "check your connection"}" } finally { loading = false } } } })
-                2 -> MessagesScreen(padding, token!!, username)
+                2 -> MessagesScreen(padding, token!!, username, notificationConversation, consumeNotification)
                 3 -> ProfileDetailsScreen(padding, token!!, username, onUpdated = { updated -> username = updated.displayName.ifBlank { updated.username }; session.updateUser(updated) }, onLogout = { training.bind(null); SocketManager.disconnect(); session.clear(); token = null; entries.clear() })
-                4 -> CreatePostScreen(padding, token!!, onVideoExported = { file, edit, title ->
-                    token?.let { current -> scope.launch { loading = true; message = "Uploading edited video…"; try { val fields = mapOf("title" to title.toRequestBody("text/plain".toMediaType()), "category" to "General".toRequestBody("text/plain".toMediaType()), "visibility" to "public".toRequestBody("text/plain".toMediaType()), "trimStart" to edit.trimStartSeconds.toString().toRequestBody("text/plain".toMediaType()), "trimEnd" to edit.trimEndSeconds.toString().toRequestBody("text/plain".toMediaType()), "muted" to edit.muted.toString().toRequestBody("text/plain".toMediaType()), "playbackRate" to edit.playbackRate.toString().toRequestBody("text/plain".toMediaType()), "overlayText" to edit.overlayText.toRequestBody("text/plain".toMediaType()), "sticker" to edit.sticker.toRequestBody("text/plain".toMediaType()), "filter" to edit.filter.toRequestBody("text/plain".toMediaType()), "textPosition" to edit.textPosition.toRequestBody("text/plain".toMediaType()), "soundId" to edit.soundId.toRequestBody("text/plain".toMediaType()), "soundTitle" to edit.soundTitle.toRequestBody("text/plain".toMediaType())); val part = MultipartBody.Part.createFormData("video", file.name, file.asRequestBody("video/mp4".toMediaType())); ApiClient.service.uploadVideo("Bearer $current", part, fields); message = "Video uploaded successfully" } catch (error: Exception) { message = "Upload failed: ${error.message ?: "check your connection"}" } finally { loading = false; file.delete() } } }
-                });
+                4 -> CreatePostScreen(padding, token!!, username)
                 5 -> WorkoutScreen(padding, token!!, username)
                 6 -> EgymScreen(padding, token!!)
                 else -> MoreScreen(padding, token!!, username)

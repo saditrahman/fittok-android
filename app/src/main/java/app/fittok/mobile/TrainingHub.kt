@@ -162,7 +162,11 @@ internal fun AndroidTrainingHub(token: String, modifier: Modifier = Modifier) {
         }
         items(week, key = { it._id ?: it.createdAt ?: it.hashCode().toString() }) { workout ->
             OutlinedButton(onClick = { selected = workout }, modifier = Modifier.fillMaxWidth()) {
-                val title = if (workout.type == "jog") "%.2f km run".format(workout.distanceKm) else "${workout.totalReps} reps"
+                val title = when (workout.type) {
+                    "jog" -> "%.2f km run".format(workout.distanceKm)
+                    "cardio" -> CardioMode.entries.firstOrNull { it.code == workout.cardioMode }?.label ?: "Cardio"
+                    else -> "${workout.totalReps} reps"
+                }
                 Text("$title · ${workout.durationSeconds / 60} min")
             }
         }
@@ -175,7 +179,7 @@ internal fun AndroidTrainingHub(token: String, modifier: Modifier = Modifier) {
             if (reps > 0) Text("Most reps · $reps")
             if (longestTime > 0) Text("Longest session · ${longestTime / 60} min")
             val fastest = remember(history, store) {
-                history.asSequence().mapNotNull { it._id }.flatMap { id -> store?.route(id).orEmpty().splits().asSequence() }
+                history.asSequence().filter { it.type == "jog" }.mapNotNull { it._id }.flatMap { id -> store?.route(id).orEmpty().splits().asSequence() }
                     .filterNot { it.interrupted }.minOfOrNull { it.seconds }
             }
             fastest?.let { Text("Fastest kilometre · %d:%02d".format(it.toInt() / 60, it.toInt() % 60)) }
@@ -271,7 +275,11 @@ private fun shareTrainingCard(context: Context, workout: WorkoutSessionApi) {
     canvas.drawText("FitTok", 76f, 148f, paint)
     paint.color = android.graphics.Color.WHITE
     paint.textSize = 62f
-    val title = if (workout.type == "jog") "%.2f km run".format(workout.distanceKm) else "${workout.totalReps} reps"
+    val title = when (workout.type) {
+                    "jog" -> "%.2f km run".format(workout.distanceKm)
+                    "cardio" -> CardioMode.entries.firstOrNull { it.code == workout.cardioMode }?.label ?: "Cardio"
+                    else -> "${workout.totalReps} reps"
+                }
     canvas.drawText(title, 76f, 325f, paint)
     paint.textSize = 42f
     canvas.drawText("${workout.durationSeconds / 60} minutes", 76f, 415f, paint)

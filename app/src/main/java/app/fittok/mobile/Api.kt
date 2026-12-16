@@ -24,7 +24,8 @@ data class LoginRequest(val email: String, val password: String)
 data class FoodRequest(val name: String, val brand: String = "", val imageUrl: String = "", val source: String = "custom", val barcode: String = "", val calories: Double, val protein: Double = 0.0, val carbs: Double = 0.0, val fat: Double = 0.0, val fiber: Double = 0.0, val sugar: Double = 0.0, val sodium: Double = 0.0, val servingSize: Double = 1.0, val servingUnit: String = "serving", val servings: Double = 1.0)
 data class VideoResponse(val _id: String? = null, val title: String = "", val videoUrl: String = "")
 data class JogSessionRequest(val steps: Int, val distanceKm: Double, val caloriesBurned: Double, val durationSeconds: Int, val clientRunId: String? = null, val recordedAt: String? = null)
-data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null, val totalReps: Int = 0, val recordedAt: String? = null)
+data class CardioSessionRequest(val cardioMode: String, val durationSeconds: Int, val distanceKm: Double?, val clientRunId: String)
+data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null, val totalReps: Int = 0, val recordedAt: String? = null, val cardioMode: String? = null)
 data class SessionsResponse(val sessions: List<WorkoutSessionApi> = emptyList(), val total: Int = 0)
 data class PublicWorkoutResponse(val sessions: List<WorkoutSessionApi> = emptyList())
 data class PushTokenRequest(val token: String)
@@ -65,6 +66,7 @@ data class MealRoutine(val breakfast: Boolean = false, val lunch: Boolean = fals
 data class TwilioTokenResponse(val token: String = "", val identity: String = "", val roomName: String = "")
 
 interface FitTokApi {
+    @POST("workouts/cardio-sessions") suspend fun saveCardio(@retrofit2.http.Header("Authorization") auth: String, @Body request: CardioSessionRequest): WorkoutSessionApi
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
     @POST("auth/verify-email") suspend fun verifyEmail(@Body request: Map<String, String>): AuthResponse
     @POST("auth/resend-code") suspend fun resendCode(@Body request: Map<String, String>): Map<String, String>
@@ -135,6 +137,7 @@ interface FitTokApi {
     @DELETE("notifications/{id}") suspend fun deleteNotification(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
+    @GET("calories/au-catalogue") suspend fun searchAustralianFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String, @Query("kind") kind: String): FoodSearchResponse
     @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
     @POST("shares") suspend fun createShare(@retrofit2.http.Header("Authorization") auth: String, @Body request: ShareRequest): ShareResponse
     @GET("shares/{slug}") suspend fun getShare(@Path("slug") slug: String): Map<String, Any>
