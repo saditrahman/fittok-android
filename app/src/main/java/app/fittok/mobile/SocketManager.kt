@@ -27,6 +27,17 @@ object SocketManager {
             it.on("online_users_list") { args -> val ids = (args.firstOrNull() as? JSONObject)?.optJSONArray("userIds"); synchronized(onlineUserIds) { onlineUserIds.clear(); for (i in 0 until (ids?.length() ?: 0)) ids?.optString(i)?.let(onlineUserIds::add) } }
             it.on("user_online") { args -> (args.firstOrNull() as? JSONObject)?.optString("userId")?.let { id -> synchronized(onlineUserIds) { onlineUserIds.add(id) } } }
             it.on("user_offline") { args -> (args.firstOrNull() as? JSONObject)?.optString("userId")?.let { id -> synchronized(onlineUserIds) { onlineUserIds.remove(id) } } }
+            // Acknowledge delivery as soon as this device receives a message, even on another tab.
+            val connection = it
+            connection.on("new_message") { args ->
+                val data = args.firstOrNull() as? JSONObject ?: return@on
+                val thread = data.optString("conversation")
+                val message = data.optString("_id")
+                if (thread.isNotBlank() && message.isNotBlank() && connection.connected()) {
+                    connection.emit("message_delivered", JSONObject()
+                        .put("conversationId", thread).put("messageId", message))
+                }
+            }
             it.connect()
         }
     }

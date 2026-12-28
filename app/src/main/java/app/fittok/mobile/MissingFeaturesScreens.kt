@@ -1,21 +1,18 @@
 package app.fittok.mobile
 
-import android.content.Context
 import android.content.Intent
-import android.Manifest
-import android.content.pm.PackageManager
-import android.media.MediaRecorder
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +22,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,36 +32,24 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
-import retrofit2.HttpException
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
-import java.io.File
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 
 private val FeatureInk = Color(0xFF17231F)
 private val FeatureMuted = Color(0xFF718079)
 
-private fun readableApiFailure(prefix: String, error: Throwable): String {
-    val http = error as? HttpException
-    val body = http?.response()?.errorBody()?.string().orEmpty()
-    val serverMessage = Regex("\\\"message\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(body)?.groupValues?.getOrNull(1)
-    return "$prefix: ${serverMessage ?: http?.code()?.let { "HTTP $it" } ?: (error.message ?: "check your connection")}" 
-}
-
 @Composable
 fun PreferencesOnboarding(token: String, onComplete: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); var diet by remember { mutableStateOf("none") }; var goal by remember { mutableStateOf("maintain") }; var calories by remember { mutableStateOf("2000") }; var organic by remember { mutableStateOf(false) }; var processed by remember { mutableStateOf(true) }; var breakfast by remember { mutableStateOf(true) }; var lunch by remember { mutableStateOf(true) }; var dinner by remember { mutableStateOf(true) }; var status by remember { mutableStateOf("") }; val cuisines = remember { mutableStateListOf<String>() }
     val cuisineChoices = listOf("south_asian" to ("🍛" to "South Asian"), "mediterranean" to ("🥗" to "Mediterranean"), "east_asian" to ("🍜" to "East Asian"), "middle_eastern" to ("🧆" to "Middle Eastern"), "italian" to ("🍝" to "Italian"), "mexican" to ("🌮" to "Mexican"), "american" to ("🍔" to "American"))
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Make FitTok yours", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = FeatureInk); Text("Set your preferences so your feed, recipes, calories, and reminders are more useful.", color = FeatureMuted)
         Text("Food preference", fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("none" to "🍽️", "halal" to "☪️", "kosher" to "✡️", "vegan" to "🌱").forEach { (value, icon) -> PreferenceChoice(icon, value.replaceFirstChar { it.uppercase() }, diet == value) { diet = value } } }
         Text("Favorite cuisines", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)); Text("Choose up to three so your recipe feed feels personal.", color = FeatureMuted, fontSize = 12.sp)
         cuisineChoices.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { (value, content) -> PreferenceChoice(content.first, content.second, value in cuisines, Modifier.weight(1f)) { if (value in cuisines) cuisines.remove(value) else if (cuisines.size < 3) cuisines.add(value) } } } }
         Text("Fitness goal", fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("loss", "maintain", "gain").forEach { value -> FilterChip(selected = goal == value, onClick = { goal = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) }) } }
-        OutlinedTextField(calories, { calories = it.filter(Char::isDigit) }, label = { Text("Daily calorie preference") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        FormField("Daily calorie goal (kcal)", calories, FormKind.Number, error = if (calories.toIntOrNull() !in 800..10000) "Enter 800 to 10,000 kcal" else null) { calories = it.filter(Char::isDigit).take(5) }
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(organic, { organic = it }); Text("Prefer organic foods") }; Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(processed, { processed = it }); Text("Include processed foods") }
         Text("Meal reminders", fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { FilterChip(breakfast, { breakfast = !breakfast }, label = { Text("Breakfast") }); FilterChip(lunch, { lunch = !lunch }, label = { Text("Lunch") }); FilterChip(dinner, { dinner = !dinner }, label = { Text("Dinner") }) }
         Text("You can change these later from Settings.", color = FeatureMuted, fontSize = 12.sp)
@@ -82,57 +66,6 @@ private fun PreferenceChoice(icon: String, label: String, selected: Boolean, mod
 }
 private val FeatureMint = Color(0xFFE2F4E9)
 private val FeatureLime = Color(0xFFD5F45B)
-
-@Composable
-fun AuthRootScreen(loading: Boolean, error: String, onLogin: (String, String) -> Unit, onRegistered: (AuthResponse) -> Unit) {
-    var mode by remember { mutableStateOf("login") }
-    when (mode) {
-        "register" -> RegisterScreen(loading, error, onRegistered, onBack = { mode = "login" })
-        "forgot" -> ForgotPasswordScreen(error, onBack = { mode = "login" })
-        else -> LoginExpandedScreen(loading, error, onLogin, onRegister = { mode = "register" }, onForgot = { mode = "forgot" })
-    }
-}
-
-@Composable
-private fun LoginExpandedScreen(loading: Boolean, error: String, onLogin: (String, String) -> Unit, onRegister: () -> Unit, onForgot: () -> Unit) {
-    var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }
-    AuthShell("Welcome back") {
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF765E), fontSize = 12.sp)
-        Button(enabled = !loading && email.isNotBlank() && password.isNotBlank(), onClick = { onLogin(email, password) }, colors = ButtonDefaults.buttonColors(containerColor = FeatureInk), modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Signing in…" else "Sign in") }
-        TextButton(onClick = onForgot) { Text("Forgot password?", color = FeatureInk) }
-        TextButton(onClick = onRegister) { Text("Create an account", color = FeatureInk, fontWeight = FontWeight.Bold) }
-    }
-}
-
-@Composable
-private fun RegisterScreen(loading: Boolean, error: String, onRegistered: (AuthResponse) -> Unit, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope(); var username by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }; var pendingId by remember { mutableStateOf<String?>(null) }; var message by remember { mutableStateOf("") }
-    AuthShell("Create your FitTok account") {
-        OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(name, { name = it }, label = { Text("Display name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (pendingId == null) OutlinedTextField(password, { password = it }, label = { Text("Password (6+ characters)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) else OutlinedTextField(code, { code = it }, label = { Text("Email verification code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (message.isNotBlank() || error.isNotBlank()) Text(message.ifBlank { error }, color = Color(0xFFFF765E), fontSize = 12.sp)
-        Button(enabled = !loading && if (pendingId == null) username.isNotBlank() && email.isNotBlank() && password.length >= 6 else code.isNotBlank(), onClick = { scope.launch { try { if (pendingId == null) { val auth = ApiClient.service.register(RegisterRequest(username.trim(), email.trim(), password, name.trim())); if (auth.token.isNotBlank()) onRegistered(auth) else { pendingId = auth.pendingId; message = "Check your email for the verification code." } } else onRegistered(ApiClient.service.verifyEmail(mapOf("pendingId" to pendingId!!, "code" to code.trim()))) } catch (e: Exception) { message = e.message ?: "Registration failed" } } }, colors = ButtonDefaults.buttonColors(containerColor = FeatureInk), modifier = Modifier.fillMaxWidth()) { Text(if (pendingId == null) "Create account" else "Verify email") }
-        TextButton(onClick = onBack) { Text("Back to sign in", color = FeatureInk) }
-    }
-}
-
-@Composable
-private fun ForgotPasswordScreen(error: String, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope(); var email by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var sent by remember { mutableStateOf(false) }; var message by remember { mutableStateOf("") }
-    AuthShell("Reset your password") {
-        OutlinedTextField(email, { email = it }, label = { Text("Account email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (sent) { OutlinedTextField(code, { code = it }, label = { Text("Reset code") }, singleLine = true, modifier = Modifier.fillMaxWidth()); OutlinedTextField(password, { password = it }, label = { Text("New password") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        if (message.isNotBlank() || error.isNotBlank()) Text(message.ifBlank { error }, color = FeatureMuted, fontSize = 12.sp)
-        Button(enabled = email.isNotBlank(), onClick = { scope.launch { try { if (!sent) { ApiClient.service.forgotPassword(ForgotPasswordRequest(email.trim())); sent = true; message = "Check your email for the reset code." } else { ApiClient.service.resetPassword(ResetPasswordRequest(email.trim(), code.trim(), password)); message = "Password reset. You can sign in now." } } catch (e: Exception) { message = e.message ?: "Request failed" } } }, colors = ButtonDefaults.buttonColors(containerColor = FeatureInk), modifier = Modifier.fillMaxWidth()) { Text(if (sent) "Reset password" else "Send reset code") }
-        TextButton(onClick = onBack) { Text("Back to sign in", color = FeatureInk) }
-    }
-}
-
-@Composable private fun AuthShell(title: String, content: @Composable ColumnScope.() -> Unit) { Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { Text("Fit", color = Color(0xFFA7D322), fontSize = 38.sp, fontWeight = FontWeight.Bold); Text("Tok", color = FeatureInk, fontSize = 38.sp, fontWeight = FontWeight.Bold); Text(title, color = FeatureMuted, modifier = Modifier.padding(bottom = 22.dp)); Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content) } }
 
 @Composable
 fun FeedScreen(padding: PaddingValues, token: String, username: String) {
@@ -159,51 +92,7 @@ fun FeedScreen(padding: PaddingValues, token: String, username: String) {
 
 @Composable private fun CommentsDialog(token: String, post: VideoPost, onDismiss: () -> Unit) { val scope = rememberCoroutineScope(); var comments by remember { mutableStateOf(emptyList<CommentApi>()) }; var text by remember { mutableStateOf("") }; LaunchedEffect(post._id) { comments = runCatching { ApiClient.service.comments("Bearer $token", post._id) }.getOrDefault(emptyList()) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("Comments") }, text = { Column { LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(comments, key = { it._id }) { comment -> var liked by remember(comment._id) { mutableStateOf(false) }; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("${comment.author?.displayName ?: comment.author?.username}: ${comment.text}", fontSize = 13.sp, modifier = Modifier.weight(1f)); TextButton(onClick = { scope.launch { runCatching { ApiClient.service.likeComment("Bearer $token", comment._id) }.onSuccess { liked = it["liked"] as? Boolean ?: !liked } } }) { Text(if (liked) "♥" else "♡") }; TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteComment("Bearer $token", comment._id) }.onSuccess { comments = comments.filterNot { it._id == comment._id } } } }) { Text("×") } } } }; OutlinedTextField(text, { text = it }, label = { Text("Add a comment") }, modifier = Modifier.fillMaxWidth()) } }, confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { val body = text.trim(); scope.launch { runCatching { ApiClient.service.addComment("Bearer $token", post._id, mapOf("text" to body)) }.onSuccess { comments = comments + it; text = "" } } }) { Text("Post") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }) }
 
-@Composable
-fun MessagesScreen(padding: PaddingValues, token: String, username: String, notificationConversation: String?, consumeNotification: () -> Unit) {
-    var conversations by remember { mutableStateOf(emptyList<ConversationApi>()) }; var selected by remember { mutableStateOf<ConversationApi?>(null) }; var searchQuery by remember { mutableStateOf("") }; var searchResults by remember { mutableStateOf(emptyList<ApiUser>()) }; var status by remember { mutableStateOf("") }; val scope = rememberCoroutineScope(); val socket = remember(token) { SocketManager.connect(token) }
-    LaunchedEffect(notificationConversation, token) {
-        conversations = runCatching { ApiClient.service.conversations("Bearer $token") }.getOrDefault(conversations)
-        if (notificationConversation != null) {
-            selected = conversations.firstOrNull { it._id == notificationConversation }
-            consumeNotification()
-        }
-    }
-    DisposableEffect(socket) { val listener = io.socket.emitter.Emitter.Listener { scope.launch { conversations = runCatching { ApiClient.service.conversations("Bearer $token") }.getOrDefault(conversations) } }; socket.on("new_message", listener); onDispose { socket.off("new_message", listener) } }
-    if (selected != null) { ChatScreen(padding, token, username, selected!!, onBack = { selected = null }) ; return }
-    LazyColumn(contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 12.dp, 16.dp, padding.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { Text("Messages${conversations.sumOf { it.unread }.takeIf { it > 0 }?.let { " ($it unread)" } ?: ""}", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = FeatureInk); Text("Send messages, GIFs, emojis, and voice notes", color = FeatureMuted); Row(verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(searchQuery, { searchQuery = it }, label = { Text("Search people") }, modifier = Modifier.weight(1f), singleLine = true); Button(enabled = searchQuery.trim().length >= 2, onClick = { scope.launch { searchResults = runCatching { ApiClient.service.searchUsers(searchQuery.trim()) }.getOrDefault(emptyList()) } }) { Text("Search") } }; if (searchResults.isNotEmpty()) { Text("People", fontWeight = FontWeight.Bold, color = FeatureInk); searchResults.forEach { person -> OutlinedButton(onClick = { scope.launch { runCatching { ApiClient.service.createConversation("Bearer $token", mapOf("userId" to person._id)) }.onSuccess { convo -> conversations = (conversations + convo).distinctBy { item -> item._id }; selected = convo }.onFailure { error -> status = readableApiFailure("Could not start chat", error) } } }, modifier = Modifier.fillMaxWidth()) { Text(person.displayName.ifBlank { "@${person.username}" }) } } }; if (status.isNotBlank()) Text(status, color = FeatureMuted, fontSize = 12.sp) }; if (conversations.isEmpty()) item { Text("No conversations yet. Search for a person above to start chatting.", color = FeatureMuted) }; items(conversations) { convo -> val other = convo.participants.firstOrNull { it.username != username }; Card(onClick = { selected = convo }, colors = CardDefaults.cardColors(containerColor = FeatureMint), modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Text((other?.displayName ?: other?.username ?: "?").take(1).uppercase(), fontSize = 24.sp, fontWeight = FontWeight.Bold); Column(Modifier.padding(start = 12.dp).weight(1f)) { Text(other?.displayName ?: other?.username ?: "Conversation", fontWeight = FontWeight.Bold); Text(convo.lastMessage?.text ?: "Start a conversation", color = FeatureMuted, maxLines = 1) }; if (convo.unread > 0) Text(convo.unread.toString(), color = FeatureInk, fontWeight = FontWeight.Bold) } } } }
-}
-
-@Composable private fun ChatScreen(padding: PaddingValues, token: String, username: String, convo: ConversationApi, onBack: () -> Unit) {
-    val context = LocalContext.current; val scope = rememberCoroutineScope(); val other = convo.participants.firstOrNull { it.username != username }; val socket = remember(token) { SocketManager.connect(token) }; var messages by remember { mutableStateOf(emptyList<MessageApi>()) }; var text by remember { mutableStateOf("") }; var sendingText by remember { mutableStateOf(false) }; var lastAttempt by remember { mutableStateOf<Pair<String, String>?>(null) }; var showGifs by remember { mutableStateOf(false) }; var recorder by remember { mutableStateOf<MediaRecorder?>(null) }; var recordingFile by remember { mutableStateOf<File?>(null) }; var status by remember { mutableStateOf("") }; var deleteMessage by remember { mutableStateOf<MessageApi?>(null) }
-    fun startRecording() { val file = File.createTempFile("fittok-voice-", ".m4a", context.cacheDir); recordingFile = file; recorder = MediaRecorder(context).apply { setAudioSource(MediaRecorder.AudioSource.MIC); setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); setAudioEncoder(MediaRecorder.AudioEncoder.AAC); setOutputFile(file.absolutePath); prepare(); start() } }
-    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) startRecording() }
-    LaunchedEffect(convo._id) { socket.emit("join_conversation", JSONObject().put("conversationId", convo._id)); messages = runCatching { ApiClient.service.messages("Bearer $token", convo._id) }.getOrDefault(emptyList()) }
-    DisposableEffect(socket, convo._id) { val incoming = io.socket.emitter.Emitter.Listener { scope.launch { messages = runCatching { ApiClient.service.messages("Bearer $token", convo._id) }.getOrDefault(messages) } }; socket.on("new_message", incoming); onDispose { socket.off("new_message", incoming) } }
-    DisposableEffect(socket, convo._id) { val deleted = io.socket.emitter.Emitter.Listener { args -> val data = args.firstOrNull() as? JSONObject; if (data?.optString("conversationId") == convo._id) messages = messages.filterNot { it._id == data.optString("messageId") } }; socket.on("message_deleted", deleted); onDispose { socket.off("message_deleted", deleted) } }
-    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) { Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 10.dp)) { TextButton(onClick = onBack) { Text("Back") }; Text(other?.displayName ?: other?.username ?: "Chat", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)) }; LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it._id.ifBlank { "local-${it.createdAt}-${it.text}" } }) { msg -> val mine = msg.sender?.username == username || msg.sender?.displayName == username; Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) { Card(colors = CardDefaults.cardColors(containerColor = if (mine) FeatureLime else FeatureMint), modifier = Modifier.widthIn(max = 300.dp)) { if (msg.type == "gif" && msg.mediaUrl.isNotBlank()) SubcomposeAsyncImage(model = msg.mediaUrl, contentDescription = "GIF", modifier = Modifier.fillMaxWidth().height(160.dp)) else if (msg.type == "voice" && msg.mediaUrl.isNotBlank()) TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(msg.mediaUrl))) }) { Text("🎤 Play voice message") } else Text(msg.text, Modifier.padding(12.dp)); if (mine && msg._id.isNotBlank()) TextButton(onClick = { deleteMessage = msg }) { Text("Delete", color = Color(0xFFFF765E), fontSize = 11.sp) } } } } }; Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(text, { text = it }, label = { Text("Message") }, modifier = Modifier.weight(1f)); TextButton(onClick = { showGifs = true }) { Text("GIF") }; TextButton(onClick = { if (recorder == null) { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording() else audioPermission.launch(Manifest.permission.RECORD_AUDIO) } else { val active = recorder; recorder = null; runCatching { active?.stop(); active?.release() }; val file = recordingFile; if (file != null) scope.launch { runCatching { val audio = MultipartBody.Part.createFormData("audio", file.name, file.asRequestBody("audio/mp4".toMediaType())); val url = ApiClient.service.uploadMessageAudio("Bearer $token", audio)["url"] ?: ""; SocketManager.emit("send_message", JSONObject().put("conversationId", convo._id).put("type", "voice").put("mediaUrl", url)); messages = messages + MessageApi(type = "voice", mediaUrl = url, sender = ApiUser(username = username)) }.onFailure { status = "Voice message failed" } } } }) { Text(if (recorder == null) "Voice" else "Stop") }; Button(enabled = !sendingText && text.isNotBlank() && text.trim().length <= 1000, onClick = {
-        val draft = text
-        val body = draft.trim()
-        val id = lastAttempt?.takeIf { it.first == body }?.second ?: java.util.UUID.randomUUID().toString()
-        lastAttempt = body to id
-        sendingText = true
-        scope.launch {
-            try {
-                val sent = ApiClient.service.sendMessage("Bearer $token", convo._id,
-                    mapOf("text" to body, "clientMessageId" to id))
-                messages = (messages + sent).distinctBy { it._id }
-                if (text == draft) text = ""
-                lastAttempt = null
-                status = ""
-            } catch (_: Exception) { status = "Could not send. Tap Send to retry." }
-            finally { sendingText = false }
-        }
-    }) { Text("Send") } }; if (status.isNotBlank()) Text(status, color = FeatureMuted, fontSize = 12.sp) }
-    if (deleteMessage != null) { val msg = deleteMessage!!; AlertDialog(onDismissRequest = { deleteMessage = null }, title = { Text("Delete message?") }, text = { Text("This removes the message for everyone in this conversation.") }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteMessage("Bearer $token", convo._id, msg._id) }.onSuccess { messages = messages.filterNot { it._id == msg._id }; status = "Message deleted" }.onFailure { status = "Could not delete message" }; deleteMessage = null } }) { Text("Delete", color = Color(0xFFFF765E)) } }, dismissButton = { TextButton(onClick = { deleteMessage = null }) { Text("Cancel") } }) }
-    if (showGifs) GifDialog(token, onDismiss = { showGifs = false }, onPick = { url -> SocketManager.emit("send_message", JSONObject().put("conversationId", convo._id).put("type", "gif").put("mediaUrl", url)); messages = messages + MessageApi(type = "gif", mediaUrl = url, sender = ApiUser(username = username)); showGifs = false })
-}
-
-    @Composable private fun GifDialog(token: String, onDismiss: () -> Unit, onPick: (String) -> Unit) { val scope = rememberCoroutineScope(); var query by remember { mutableStateOf("fitness") }; var gifs by remember { mutableStateOf(emptyList<GifApi>()) }; LaunchedEffect(Unit) { gifs = runCatching { ApiClient.service.gifs("Bearer $token").gifs }.getOrDefault(emptyList()) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("Send a GIF") }, text = { Column { Row(verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(query, { query = it }, label = { Text("Search") }, modifier = Modifier.weight(1f)); TextButton(onClick = { scope.launch { gifs = runCatching { ApiClient.service.gifs("Bearer $token", query).gifs }.getOrDefault(emptyList()) } }) { Text("Go") } }; LazyColumn(Modifier.heightIn(max = 300.dp)) { items(gifs) { gif -> TextButton(onClick = { onPick(gif.url) }, modifier = Modifier.fillMaxWidth()) { SubcomposeAsyncImage(model = gif.url, contentDescription = gif.title, modifier = Modifier.fillMaxWidth().height(100.dp)) } } } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }) }
+@Composable internal fun GifDialog(token: String, onDismiss: () -> Unit, onPick: (String) -> Unit) { val scope = rememberCoroutineScope(); var query by remember { mutableStateOf("fitness") }; var gifs by remember { mutableStateOf(emptyList<GifApi>()) }; LaunchedEffect(Unit) { gifs = runCatching { ApiClient.service.gifs("Bearer $token").gifs }.getOrDefault(emptyList()) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("Send a GIF") }, text = { Column { Row(verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(query, { query = it }, label = { Text("Search") }, modifier = Modifier.weight(1f)); TextButton(onClick = { scope.launch { gifs = runCatching { ApiClient.service.gifs("Bearer $token", query).gifs }.getOrDefault(emptyList()) } }) { Text("Go") } }; LazyColumn(Modifier.heightIn(max = 300.dp)) { items(gifs) { gif -> TextButton(onClick = { onPick(gif.url) }, modifier = Modifier.fillMaxWidth()) { SubcomposeAsyncImage(model = gif.url, contentDescription = gif.title, modifier = Modifier.fillMaxWidth().height(100.dp)) } } } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }) }
 
 @Composable
 fun EgymScreen(padding: PaddingValues, token: String) {
@@ -219,7 +108,21 @@ fun EgymScreen(padding: PaddingValues, token: String) {
 @Composable
 fun ProfileDetailsScreen(padding: PaddingValues, token: String, username: String, onUpdated: (ApiUser) -> Unit, onLogout: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); var name by remember { mutableStateOf(username) }; var handle by remember { mutableStateOf("") }; var bio by remember { mutableStateOf("") }; var avatar by remember { mutableStateOf("") }; var cover by remember { mutableStateOf("") }; var userId by remember { mutableStateOf("") }; var followers by remember { mutableIntStateOf(0) }; var following by remember { mutableIntStateOf(0) }; var showSettings by remember { mutableStateOf(false) }; var showQr by remember { mutableStateOf(false) }; var showConnections by remember { mutableStateOf(false) }; var selectedConnection by remember { mutableStateOf<ApiUser?>(null) }; var showDelete by remember { mutableStateOf(false) }; var status by remember { mutableStateOf("") }
-    fun upload(uri: Uri, type: String) { scope.launch { try { val file = copyUri(context, uri); val part = MultipartBody.Part.createFormData(type, file.name, file.asRequestBody("image/*".toMediaType())); val result = if (type == "avatar") ApiClient.service.uploadAvatar("Bearer $token", part) else ApiClient.service.uploadCover("Bearer $token", part); result["user"]?.let { onUpdated(it); if (type == "avatar") avatar = it.avatar else cover = it.coverPhoto }; status = "Profile updated" } catch (e: Exception) { status = "Upload failed" } } }
+    fun upload(uri: Uri, type: String) {
+        scope.launch {
+            try {
+                val result = withUploadFiles(context, listOf(uri), type) { parts ->
+                    if (type == "avatar") ApiClient.service.uploadAvatar("Bearer $token", parts.single())
+                    else ApiClient.service.uploadCover("Bearer $token", parts.single())
+                }
+                result["user"]?.let {
+                    onUpdated(it)
+                    if (type == "avatar") avatar = it.avatar else cover = it.coverPhoto
+                }
+                status = "Profile updated"
+            } catch (e: Exception) { status = uploadProblem(e) }
+        }
+    }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { uri -> upload(uri, "avatar") } }; val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { uri -> upload(uri, "cover") } }
     LaunchedEffect(Unit) { runCatching { ApiClient.service.me("Bearer $token") }.onSuccess { response -> response.user?.let { name = it.displayName; handle = it.username; bio = it.bio; avatar = it.avatar; cover = it.coverPhoto; userId = it._id; scope.launch { runCatching { ApiClient.service.connections(it._id) }.onSuccess { links -> followers = links.followers.size; following = links.following.size } } } } }
     LazyColumn(contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 12.dp, 16.dp, padding.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item { Text("Profile", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = FeatureInk); TextButton(onClick = { showConnections = true }) { Text("$followers followers · $following following") }; if (cover.isNotBlank()) SubcomposeAsyncImage(model = cover, contentDescription = "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(150.dp)); OutlinedButton(onClick = { coverPicker.launch("image/*") }) { Text("Choose cover photo") } }; item { if (avatar.isNotBlank()) SubcomposeAsyncImage(model = avatar, contentDescription = "Profile photo", modifier = Modifier.size(90.dp)); OutlinedButton(onClick = { avatarPicker.launch("image/*") }) { Text("Choose profile photo") } }; item { OutlinedTextField(name, { name = it }, label = { Text("Display name") }, modifier = Modifier.fillMaxWidth()); OutlinedTextField(bio, { bio = it }, label = { Text("Bio") }, minLines = 3, modifier = Modifier.fillMaxWidth()); Button(onClick = { scope.launch { try { val user = ApiClient.service.updateProfile("Bearer $token", ProfileUpdateRequest(name, bio))["user"]; if (user != null) onUpdated(user); status = "Profile saved" } catch (e: Exception) { status = "Could not save profile" } } }, colors = ButtonDefaults.buttonColors(containerColor = FeatureInk), modifier = Modifier.fillMaxWidth()) { Text("Save profile") }; OutlinedButton(onClick = { showSettings = true }, modifier = Modifier.fillMaxWidth()) { Text("Account settings") }; OutlinedButton(onClick = { showQr = true }, modifier = Modifier.fillMaxWidth()) { Text("Show profile QR") }; TextButton(onClick = onLogout) { Text("Sign out", color = Color(0xFFFF765E)) }; TextButton(onClick = { showDelete = true }) { Text("Delete account", color = Color(0xFFFF765E)) }; if (status.isNotBlank()) Text(status, color = FeatureMuted) } }
@@ -236,8 +139,6 @@ fun ProfileDetailsScreen(padding: PaddingValues, token: String, username: String
 
 @Composable private fun AccountSettingsDialog(token: String, currentName: String, onDismiss: () -> Unit, onUpdated: (ApiUser) -> Unit) { val scope = rememberCoroutineScope(); var username by remember { mutableStateOf(currentName) }; var currentPassword by remember { mutableStateOf("") }; var newPassword by remember { mutableStateOf("") }; var email by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }; var emailSent by remember { mutableStateOf(false) }; var status by remember { mutableStateOf("") }; AlertDialog(onDismissRequest = onDismiss, title = { Text("Account settings") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true); OutlinedTextField(currentPassword, { currentPassword = it }, label = { Text("Current password") }, singleLine = true); Button(enabled = username != currentName && currentPassword.isNotBlank(), onClick = { scope.launch { runCatching { ApiClient.service.changeUsername("Bearer $token", ChangeUsernameRequest(username, currentPassword)) }.onSuccess { response -> response.user?.let(onUpdated); status = response.message.ifBlank { "Username updated" } }.onFailure { status = "Username change failed" } } }) { Text("Change username") }; OutlinedTextField(newPassword, { newPassword = it }, label = { Text("New password") }, singleLine = true); Button(enabled = currentPassword.isNotBlank() && newPassword.length >= 6, onClick = { scope.launch { runCatching { ApiClient.service.changePassword("Bearer $token", ChangePasswordRequest(currentPassword, newPassword)) }.onSuccess { status = "Password changed" }.onFailure { status = "Password change failed" } } }) { Text("Change password") }; OutlinedTextField(email, { email = it }, label = { Text("New email") }, singleLine = true); if (emailSent) OutlinedTextField(code, { code = it }, label = { Text("Email code") }, singleLine = true); Button(onClick = { scope.launch { if (!emailSent) runCatching { ApiClient.service.requestEmailChange("Bearer $token", mapOf("newEmail" to email)) }.onSuccess { emailSent = true; status = "Check your new email" }.onFailure { status = "Could not send code" } else runCatching { ApiClient.service.confirmEmailChange("Bearer $token", mapOf("code" to code)) }.onSuccess { status = "Email updated" }.onFailure { status = "Email confirmation failed" } } }) { Text(if (emailSent) "Confirm email" else "Change email") }; if (status.isNotBlank()) Text(status, color = FeatureMuted, fontSize = 12.sp) } }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }) }
 
-internal fun copyUri(context: Context, uri: Uri): File { val file = File.createTempFile("fittok-upload-", ".jpg", context.cacheDir); context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { output -> input.copyTo(output) } }; return file }
-
 @Composable
 fun CreatePostScreen(padding: PaddingValues, token: String, username: String) {
     var slideshow by remember { mutableStateOf(false) }
@@ -250,7 +151,12 @@ fun CreatePostScreen(padding: PaddingValues, token: String, username: String) {
 @Composable private fun SlideshowPostScreen(token: String) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); var photos by remember { mutableStateOf(emptyList<Uri>()) }; var title by remember { mutableStateOf("") }; var status by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { photos = it.take(10) }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Create a slideshow", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = FeatureInk); Text("Choose 2–10 photos.", color = FeatureMuted); Button(onClick = { picker.launch("image/*") }, colors = ButtonDefaults.buttonColors(containerColor = FeatureInk), modifier = Modifier.fillMaxWidth()) { Text("Choose photos (${photos.size})") }; OutlinedTextField(title, { title = it }, label = { Text("Post title") }, modifier = Modifier.fillMaxWidth()); Button(enabled = photos.size >= 2 && title.isNotBlank(), onClick = { scope.launch { try { val parts = photos.mapIndexed { index, uri -> val file = copyUri(context, uri); MultipartBody.Part.createFormData("photos", "photo-$index.jpg", file.asRequestBody("image/jpeg".toMediaType())) }; val fields = mapOf("title" to title.toRequestBody("text/plain".toMediaType()), "category" to "General".toRequestBody("text/plain".toMediaType()), "visibility" to "public".toRequestBody("text/plain".toMediaType())); ApiClient.service.uploadSlideshow("Bearer $token", fields, parts); status = "Slideshow uploaded" } catch (e: Exception) { status = "Upload failed" } } }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF765E)), modifier = Modifier.fillMaxWidth()) { Text("Upload slideshow") }; if (status.isNotBlank()) Text(status, color = FeatureMuted) }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Create a slideshow", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = FeatureInk); Text("Choose 2–10 photos, up to 10 MB each.", color = FeatureMuted); Button(onClick = { picker.launch("image/*") }, colors = ButtonDefaults.buttonColors(containerColor = FeatureInk), modifier = Modifier.fillMaxWidth()) { Text("Choose photos (${photos.size})") }; OutlinedTextField(title, { title = it }, label = { Text("Post title") }, modifier = Modifier.fillMaxWidth()); Button(enabled = photos.size >= 2 && title.isNotBlank(), onClick = { scope.launch { try { val batch = photos
+        val fields = mapOf("title" to title.toRequestBody("text/plain".toMediaType()),
+            "category" to "General".toRequestBody("text/plain".toMediaType()),
+            "visibility" to "public".toRequestBody("text/plain".toMediaType()))
+        withUploadFiles(context, batch, "photos") { parts -> ApiClient.service.uploadSlideshow("Bearer $token", fields, parts) }
+        status = "Slideshow uploaded" } catch (e: Exception) { status = uploadProblem(e) } } }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF765E)), modifier = Modifier.fillMaxWidth()) { Text("Upload slideshow") }; if (status.isNotBlank()) Text(status, color = FeatureMuted) }
 }
 
 @Composable

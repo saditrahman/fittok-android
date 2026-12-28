@@ -154,7 +154,10 @@ private fun FitTokApp(training: SharedTrainingViewModel, notificationConversatio
 
         LaunchedEffect(token, date) { token?.let { refreshCalories(it); ReminderScheduler.schedule(context); PushRegistration.register(context, it) } }
 
-    MaterialTheme(colorScheme = FitTokColors) {
+    MaterialTheme(
+        colorScheme = FitTokColors,
+        shapes = androidx.compose.material3.Shapes(small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(18.dp))
+    ) {
         if (token == null) {
             AuthRootScreen(loading = loading, error = message, onLogin = { email, password ->
                 scope.launch { loading = true; message = ""; try { val auth = ApiClient.service.login(LoginRequest(email.trim(), password)); session.save(auth); token = auth.token; username = session.username } catch (error: Exception) { message = "Login failed: ${error.message ?: "check your details"}" } finally { loading = false } }
@@ -190,23 +193,14 @@ private fun FitTokApp(training: SharedTrainingViewModel, notificationConversatio
             } else when (selectedTab) {
                 0 -> FeedScreen(padding, token!!, username)
                 1 -> CaloriesScreen(padding, entries, loading, message, token!!, date, calorieGoal, onDateChange = { selectedDate = LocalDate.parse(it) }, onGoal = { goal -> scope.launch { runCatching { applyLog(ApiClient.service.updateGoal("Bearer ${token!!}", date, mapOf("calorieGoal" to goal))) }.onFailure { message = "Could not update goal" } } }, onExport = { scope.launch { runCatching { ApiClient.service.exportCalories("Bearer ${token!!}", date, date).string() }.onSuccess { csv -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/csv"; putExtra(Intent.EXTRA_TEXT, csv) }, "Share calorie CSV")) }.onFailure { message = "Could not export calories" } } }, onAdd = { meal, food -> token?.let { current -> scope.launch { loading = true; try { applyLog(ApiClient.service.addFood("Bearer $current", date, meal, food)); message = "Food saved to your account" } catch (error: Exception) { message = "Could not save food: ${error.message ?: "check your connection"}" } finally { loading = false } } } }, onDelete = { entry -> token?.let { current -> scope.launch { loading = true; try { if (entry.id.startsWith("local-")) entries.remove(entry) else applyLog(ApiClient.service.deleteFood("Bearer $current", date, entry.mealKey, entry.id)); message = "Food removed" } catch (error: Exception) { message = "Could not remove food: ${error.message ?: "check your connection"}" } finally { loading = false } } } })
-                2 -> MessagesScreen(padding, token!!, username, notificationConversation, consumeNotification)
-                3 -> ProfileDetailsScreen(padding, token!!, username, onUpdated = { updated -> username = updated.displayName.ifBlank { updated.username }; session.updateUser(updated) }, onLogout = { training.bind(null); SocketManager.disconnect(); session.clear(); token = null; entries.clear() })
+                2 -> MessagesScreen(padding, token!!, session, notificationConversation, consumeNotification)
+                3 -> ProfileDetailsScreen(padding, token!!, username, onUpdated = { updated -> session.updateUser(updated); username = session.username }, onLogout = { training.bind(null); SocketManager.disconnect(); session.clear(); token = null; entries.clear() })
                 4 -> CreatePostScreen(padding, token!!, username)
                 5 -> WorkoutScreen(padding, token!!, username)
                 6 -> EgymScreen(padding, token!!)
                 else -> MoreScreen(padding, token!!, username)
             }
         }
-    }
-}
-
-@Composable
-private fun LoginScreen(loading: Boolean, error: String, onLogin: (String, String) -> Unit) {
-    var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Cream).padding(28.dp), verticalArrangement = Arrangement.Center) {
-        Text("Fit", color = Color(0xFFA7D322), fontSize = 38.sp, fontWeight = FontWeight.Bold); Text("Tok", color = Ink, fontSize = 38.sp, fontWeight = FontWeight.Bold); Text("Your everyday fitness companion", color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(12.dp)); OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (error.isNotBlank()) Text(error, color = Coral, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)); Spacer(Modifier.height(18.dp)); Button(enabled = !loading && email.isNotBlank() && password.isNotBlank(), onClick = { onLogin(email, password) }, colors = ButtonDefaults.buttonColors(containerColor = Ink), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Connecting…" else "Sign in") }; Text("Use the same account as FitTok web.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
     }
 }
 
