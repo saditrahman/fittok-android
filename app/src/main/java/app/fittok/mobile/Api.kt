@@ -23,8 +23,9 @@ data class CalorieLogResponse(val date: String = "", val breakfast: List<ApiFood
 data class LoginRequest(val email: String, val password: String)
 data class FoodRequest(val name: String, val brand: String = "", val imageUrl: String = "", val source: String = "custom", val barcode: String = "", val calories: Double, val protein: Double = 0.0, val carbs: Double = 0.0, val fat: Double = 0.0, val fiber: Double = 0.0, val sugar: Double = 0.0, val sodium: Double = 0.0, val servingSize: Double = 1.0, val servingUnit: String = "serving", val servings: Double = 1.0)
 data class VideoResponse(val _id: String? = null, val title: String = "", val videoUrl: String = "")
-data class JogSessionRequest(val steps: Int, val distanceKm: Double, val caloriesBurned: Double, val durationSeconds: Int)
-data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null)
+data class JogSessionRequest(val steps: Int, val distanceKm: Double, val caloriesBurned: Double, val durationSeconds: Int, val clientRunId: String? = null, val recordedAt: String? = null)
+data class CardioSessionRequest(val cardioMode: String, val durationSeconds: Int, val distanceKm: Double?, val clientRunId: String)
+data class WorkoutSessionApi(val _id: String? = null, val type: String = "", val steps: Int = 0, val distanceKm: Double = 0.0, val caloriesBurned: Double = 0.0, val durationSeconds: Int = 0, val createdAt: String? = null, val totalReps: Int = 0, val recordedAt: String? = null, val cardioMode: String? = null)
 data class SessionsResponse(val sessions: List<WorkoutSessionApi> = emptyList(), val total: Int = 0)
 data class PublicWorkoutResponse(val sessions: List<WorkoutSessionApi> = emptyList())
 data class PushTokenRequest(val token: String)
@@ -35,7 +36,18 @@ data class ProfileUpdateRequest(val displayName: String, val bio: String)
 data class VideoPost(val _id: String = "", val title: String = "", val description: String = "", val videoUrl: String = "", val thumbnail: String = "", val author: ApiUser? = null, val likes: List<String> = emptyList(), val views: Int = 0, val createdAt: String? = null)
 data class PublicProfileResponse(val user: ApiUser? = null, val videos: List<VideoPost> = emptyList())
 data class ConversationApi(val _id: String = "", val participants: List<ApiUser> = emptyList(), val lastMessage: MessageApi? = null, val unread: Int = 0)
-data class MessageApi(val _id: String = "", val text: String = "", val type: String = "text", val mediaUrl: String = "", val sender: ApiUser? = null, val createdAt: String? = null)
+data class MessageApi(
+    val _id: String = "",
+    val conversation: String = "",
+    val text: String = "",
+    val type: String = "text",
+    val mediaUrl: String = "",
+    val sender: ApiUser? = null,
+    val createdAt: String? = null,
+    val reactions: Map<String, String> = emptyMap(),
+    val delivered: Boolean = false,
+    val read: Boolean = false
+)
 data class EgymExercise(val exercise: String, val reps: Int)
 data class EgymSessionRequest(val exercises: List<EgymExercise>, val totalReps: Int, val totalExercises: Int, val durationSeconds: Int, val bestExercise: String = "", val notes: String = "")
 data class RecipeApi(val _id: String = "", val title: String = "", val description: String = "", @SerializedName("image") val imageUrl: String = "", val ingredients: List<RecipeIngredient> = emptyList(), val ingredientLinks: List<String> = emptyList(), val dietTags: List<String> = emptyList(), val processed: Boolean = false, val goal: String = "maintain", val calories: Double = 0.0, val instructions: List<String> = emptyList(), val author: ApiUser? = null, val likes: List<String> = emptyList())
@@ -65,6 +77,7 @@ data class MealRoutine(val breakfast: Boolean = false, val lunch: Boolean = fals
 data class TwilioTokenResponse(val token: String = "", val identity: String = "", val roomName: String = "")
 
 interface FitTokApi {
+    @POST("workouts/cardio-sessions") suspend fun saveCardio(@retrofit2.http.Header("Authorization") auth: String, @Body request: CardioSessionRequest): WorkoutSessionApi
     @POST("auth/register") suspend fun register(@Body request: RegisterRequest): AuthResponse
     @POST("auth/verify-email") suspend fun verifyEmail(@Body request: Map<String, String>): AuthResponse
     @POST("auth/resend-code") suspend fun resendCode(@Body request: Map<String, String>): Map<String, String>
@@ -86,9 +99,14 @@ interface FitTokApi {
     @GET("videos/feed") suspend fun feed(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("page") page: Int = 1, @Query("limit") limit: Int = 20): List<VideoPost>
     @GET("messages/conversations") suspend fun conversations(@retrofit2.http.Header("Authorization") auth: String): List<ConversationApi>
     @POST("messages/conversations") suspend fun createConversation(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): ConversationApi
-    @GET("messages/conversations/{id}/messages") suspend fun messages(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): List<MessageApi>
+    @GET("messages/conversations/{id}/messages") suspend fun messages(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Query("page") page: Int = 1): List<MessageApi>
     @POST("messages/conversations/{id}/messages") suspend fun sendMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: Map<String, String>): MessageApi
     @retrofit2.http.DELETE("messages/conversations/{conversationId}/messages/{messageId}") suspend fun deleteMessage(@retrofit2.http.Header("Authorization") auth: String, @Path("conversationId") conversationId: String, @Path("messageId") messageId: String): Map<String, String>
+    @DELETE("messages/conversations/{id}")
+    suspend fun clearConversation(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String)
+    @PUT("messages/conversations/{id}/messages/{messageId}/reaction")
+    suspend fun react(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String,
+                      @Path("messageId") messageId: String, @Body payload: Map<String, String>): MessageApi
     @POST("messages/conversations/{id}/missed-call") suspend fun missedCall(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("messages/gifs") suspend fun gifs(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String = "fitness"): GifResponse
     @retrofit2.http.Multipart @POST("messages/media/audio") suspend fun uploadMessageAudio(@retrofit2.http.Header("Authorization") auth: String, @retrofit2.http.Part audio: MultipartBody.Part): Map<String, String>
@@ -135,6 +153,7 @@ interface FitTokApi {
     @DELETE("notifications/{id}") suspend fun deleteNotification(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
     @GET("workouts/stats") suspend fun workoutStats(@retrofit2.http.Header("Authorization") auth: String): WorkoutStatsApi
     @DELETE("workouts/sessions/{id}") suspend fun deleteWorkout(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
+    @GET("calories/au-catalogue") suspend fun searchAustralianFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String, @Query("kind") kind: String): FoodSearchResponse
     @GET("calories/food-search") suspend fun searchFood(@retrofit2.http.Header("Authorization") auth: String, @Query("q") query: String): FoodSearchResponse
     @POST("shares") suspend fun createShare(@retrofit2.http.Header("Authorization") auth: String, @Body request: ShareRequest): ShareResponse
     @GET("shares/{slug}") suspend fun getShare(@Path("slug") slug: String): Map<String, Any>
@@ -152,7 +171,11 @@ class Session(context: Context) {
     private val prefs = context.getSharedPreferences("fittok_session", Context.MODE_PRIVATE)
     val token: String? get() = prefs.getString("token", null)
     val username: String get() = prefs.getString("username", "Sam") ?: "Sam"
-    fun save(auth: AuthResponse) { prefs.edit().putString("token", auth.token).putString("username", auth.user?.username?.ifBlank { auth.user.displayName } ?: "Sam").apply() }
-    fun updateUser(user: ApiUser) { prefs.edit().putString("username", user.displayName.ifBlank { user.username }).apply() }
+    val userId: String get() = prefs.getString("userId", null).orEmpty()
+    fun save(auth: AuthResponse) {
+        prefs.edit().putString("token", auth.token).putString("userId", auth.user?._id)
+            .putString("username", auth.user?.username?.ifBlank { auth.user.displayName } ?: "Sam").apply()
+    }
+    fun updateUser(user: ApiUser) { prefs.edit().putString("userId", user._id).putString("username", user.username.ifBlank { user.displayName }).apply() }
     fun clear() { prefs.edit().clear().apply() }
 }

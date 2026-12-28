@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.Context
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -23,17 +24,41 @@ class FitTokFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val channelId = "fittok_calls"
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(channelId, "FitTok calls", NotificationManager.IMPORTANCE_HIGH))
-        val notification = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setContentTitle(message.notification?.title ?: "FitTok call")
-            .setContentText(message.notification?.body ?: "Incoming call")
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+        if (Session(this).token == null) return
+        createChannels(this)
+        val channel = when (message.data["type"]) {
+            "message" -> "fittok_messages"
+            "jog_invite", "workout_invite" -> "fittok_training"
+            "upload" -> "fittok_uploads"
+            else -> "fittok_activity"
+        }
+        val conversation = message.data["conversationId"]
+        val alertId = (conversation ?: message.messageId ?: channel).hashCode()
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("conversationId", conversation)
+        val notification = NotificationCompat.Builder(this, channel)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(message.notification?.title ?: "FitTok")
+            .setContentText(if (channel == "fittok_messages") "You have a new message" else
+                message.notification?.body ?: "Open FitTok to see your update")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(this, 21, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(this, alertId, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .build()
-        getSystemService(NotificationManager::class.java).notify(9002, notification)
+        getSystemService(NotificationManager::class.java).notify(alertId, notification)
+    }
+
+    companion object {
+        fun createChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannels(listOf(
+                NotificationChannel("fittok_messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel("fittok_training", "Training invitations", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel("fittok_uploads", "Video uploads", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel("fittok_activity", "FitTok activity", NotificationManager.IMPORTANCE_LOW)
+            ))
+        }
     }
 }

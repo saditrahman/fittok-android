@@ -2,7 +2,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
+}
+
+if (file("google-services.json").exists() || file("src/debug/google-services.json").exists() ||
+    file("src/release/google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android { namespace = "app.fittok.mobile"; compileSdk = 35
@@ -35,7 +40,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("io.socket:socket.io-client:2.1.0")
-    implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.media3:media3-common:1.9.0")
     implementation("androidx.media3:media3-transformer:1.9.0")
     implementation("androidx.media3:media3-effect:1.9.0")
@@ -48,5 +52,6 @@ dependencies {
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.twilio:video-android:7.10.6")
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

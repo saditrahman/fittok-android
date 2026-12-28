@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -95,12 +96,33 @@ private val FitTokColors = lightColorScheme(primary = Ink, onPrimary = Color.Whi
 data class FoodEntry(val id: String, val meal: String, val mealKey: String, val name: String, val calories: Int, val protein: Int, val imageUrl: String)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); FirebaseBootstrap.initialize(this); if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42); setContent { FitTokApp() } }
+    private val training by viewModels<SharedTrainingViewModel>()
+    private var notificationConversation by mutableStateOf<String?>(null)
+    private fun openNotification(intent: Intent) {
+        notificationConversation = intent.getStringExtra("conversationId")
+            ?.takeIf { it.matches(Regex("[a-f0-9]{24}")) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openNotification(intent)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        FirebaseBootstrap.initialize(this)
+        FitTokFirebaseMessagingService.createChannels(this)
+        if (savedInstanceState == null && android.os.Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
+        }
+        openNotification(intent)
+        setContent { FitTokApp(training, notificationConversation) { notificationConversation = null } }
+    }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun FitTokApp() {
+private fun FitTokApp(training: SharedTrainingViewModel, notificationConversation: String?, consumeNotification: () -> Unit) {
     val context = LocalContext.current
     val session = remember { Session(context) }
     val entries = remember { mutableStateListOf<FoodEntry>() }
@@ -108,6 +130,9 @@ fun FitTokApp() {
     var token by remember { mutableStateOf(session.token) }
     var username by remember { mutableStateOf(session.username) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(notificationConversation, token) {
+        if (notificationConversation != null && token != null) selectedTab = 2
+    }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var calorieGoal by remember { mutableIntStateOf(2000) }
@@ -115,6 +140,7 @@ fun FitTokApp() {
     var showPreferences by remember { mutableStateOf(false) }
     var checkingPreferences by remember { mutableStateOf(false) }
     val date = selectedDate.format(DateTimeFormatter.ISO_DATE)
+    LaunchedEffect(token) { training.bind(token) }
 
     fun applyLog(log: CalorieLogResponse) {
         entries.clear(); calorieGoal = log.calorieGoal
@@ -128,48 +154,53 @@ fun FitTokApp() {
 
         LaunchedEffect(token, date) { token?.let { refreshCalories(it); ReminderScheduler.schedule(context); PushRegistration.register(context, it) } }
 
-    MaterialTheme(colorScheme = FitTokColors) {
+    MaterialTheme(
+        colorScheme = FitTokColors,
+        shapes = androidx.compose.material3.Shapes(small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(18.dp))
+    ) {
         if (token == null) {
             AuthRootScreen(loading = loading, error = message, onLogin = { email, password ->
                 scope.launch { loading = true; message = ""; try { val auth = ApiClient.service.login(LoginRequest(email.trim(), password)); session.save(auth); token = auth.token; username = session.username } catch (error: Exception) { message = "Login failed: ${error.message ?: "check your details"}" } finally { loading = false } }
             }, onRegistered = { auth -> session.save(auth); token = auth.token; username = session.username })
             return@MaterialTheme
         }
-        LaunchedEffect(token) { token?.let { checkingPreferences = true; showPreferences = runCatching { !ApiClient.service.preferences("Bearer $it").completed }.getOrDefault(false); checkingPreferences = false } }
+        val sharedTraining = training.stateFor(token) ?: return@MaterialTheme
+        var partnerPicker by remember(token) { mutableStateOf<String?>(null) }
+        var trainingHub by remember(token) { mutableStateOf(false) }
+        SharedTrainingDialogs(token!!, sharedTraining)
+        LaunchedEffect(sharedTraining.active) { if (sharedTraining.active != null) partnerPicker = null }
+        val preferenceToken = token!!
+        LaunchedEffect(preferenceToken) {
+            checkingPreferences = true
+            showPreferences = runCatching { !ApiClient.service.preferences("Bearer $preferenceToken").completed }.getOrDefault(false)
+            checkingPreferences = false
+        }
+        if (sharedTraining.active != null) return@MaterialTheme
         if (checkingPreferences) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@MaterialTheme }
         if (showPreferences) { PreferencesOnboarding(token!!, onComplete = { showPreferences = false }); return@MaterialTheme }
-        LaunchedEffect(token) { token?.let { SocketManager.connect(it) } }
-        DisposableEffect(token) {
-            val callListener = Emitter.Listener { args ->
-                val from = (args.firstOrNull() as? org.json.JSONObject)?.optString("fromUserId", "someone") ?: "someone"
-                CallForegroundService.start(context, "Incoming FitTok call from $from")
-            }
-            token?.let { SocketManager.current()?.on("incoming_call", callListener); SocketManager.current()?.on("twilio_incoming_call", callListener) }
-            onDispose { SocketManager.current()?.off("incoming_call", callListener); SocketManager.current()?.off("twilio_incoming_call", callListener) }
-        }
-        Scaffold(containerColor = Cream, topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) }, bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Feed") }); NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Calories") }); NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("Chat") }); NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.PersonOutline, null) }, label = { Text("Profile") }); NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("Create") }); NavigationBarItem(selected = selectedTab == 5, onClick = { selectedTab = 5 }, icon = { Icon(Icons.Default.DirectionsRun, null) }, label = { Text("Run") }); NavigationBarItem(selected = selectedTab == 6, onClick = { selectedTab = 6 }, icon = { Icon(Icons.Default.LocalFireDepartment, null) }, label = { Text("eGYM") }); NavigationBarItem(selected = selectedTab == 7, onClick = { selectedTab = 7 }, icon = { Icon(Icons.Default.MoreHoriz, null) }, label = { Text("More") }) } }) { padding ->
-            when (selectedTab) {
+        partnerPicker?.let { kind -> PartnerPicker(token!!, kind, sharedTraining) { partnerPicker = null } }
+        Scaffold(containerColor = Cream, topBar = { TopAppBar(title = { Text("FitTok", fontWeight = FontWeight.Bold, fontSize = 22.sp) },
+            actions = {
+                if (selectedTab == 5 || selectedTab == 6) {
+                    TextButton(onClick = { partnerPicker = if (selectedTab == 5) "jog" else "workout" }) { Text("Train together") }
+                }
+                if (selectedTab == 0 || selectedTab == 7) TextButton(onClick = { trainingHub = !trainingHub }) {
+                    Text(if (trainingHub) "Back" else "Progress")
+                }
+            }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)) }, bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Feed") }); NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Calories") }); NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("Chat") }); NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.PersonOutline, null) }, label = { Text("Profile") }); NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("Create") }); NavigationBarItem(selected = selectedTab == 5, onClick = { selectedTab = 5 }, icon = { Icon(Icons.Default.DirectionsRun, null) }, label = { Text("Run") }); NavigationBarItem(selected = selectedTab == 6, onClick = { selectedTab = 6 }, icon = { Icon(Icons.Default.LocalFireDepartment, null) }, label = { Text("eGYM") }); NavigationBarItem(selected = selectedTab == 7, onClick = { selectedTab = 7 }, icon = { Icon(Icons.Default.MoreHoriz, null) }, label = { Text("More") }) } }) { padding ->
+            if (trainingHub && (selectedTab == 0 || selectedTab == 7)) {
+                AndroidTrainingHub(token!!, Modifier.padding(padding))
+            } else when (selectedTab) {
                 0 -> FeedScreen(padding, token!!, username)
                 1 -> CaloriesScreen(padding, entries, loading, message, token!!, date, calorieGoal, onDateChange = { selectedDate = LocalDate.parse(it) }, onGoal = { goal -> scope.launch { runCatching { applyLog(ApiClient.service.updateGoal("Bearer ${token!!}", date, mapOf("calorieGoal" to goal))) }.onFailure { message = "Could not update goal" } } }, onExport = { scope.launch { runCatching { ApiClient.service.exportCalories("Bearer ${token!!}", date, date).string() }.onSuccess { csv -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/csv"; putExtra(Intent.EXTRA_TEXT, csv) }, "Share calorie CSV")) }.onFailure { message = "Could not export calories" } } }, onAdd = { meal, food -> token?.let { current -> scope.launch { loading = true; try { applyLog(ApiClient.service.addFood("Bearer $current", date, meal, food)); message = "Food saved to your account" } catch (error: Exception) { message = "Could not save food: ${error.message ?: "check your connection"}" } finally { loading = false } } } }, onDelete = { entry -> token?.let { current -> scope.launch { loading = true; try { if (entry.id.startsWith("local-")) entries.remove(entry) else applyLog(ApiClient.service.deleteFood("Bearer $current", date, entry.mealKey, entry.id)); message = "Food removed" } catch (error: Exception) { message = "Could not remove food: ${error.message ?: "check your connection"}" } finally { loading = false } } } })
-                2 -> MessagesScreen(padding, token!!, username)
-                3 -> ProfileDetailsScreen(padding, token!!, username, onUpdated = { updated -> username = updated.displayName.ifBlank { updated.username }; session.updateUser(updated) }, onLogout = { session.clear(); token = null; entries.clear() })
-                4 -> CreatePostScreen(padding, token!!, onVideoExported = { file, edit, title ->
-                    token?.let { current -> scope.launch { loading = true; message = "Uploading edited video…"; try { val fields = mapOf("title" to title.toRequestBody("text/plain".toMediaType()), "category" to "General".toRequestBody("text/plain".toMediaType()), "visibility" to "public".toRequestBody("text/plain".toMediaType()), "trimStart" to edit.trimStartSeconds.toString().toRequestBody("text/plain".toMediaType()), "trimEnd" to edit.trimEndSeconds.toString().toRequestBody("text/plain".toMediaType()), "muted" to edit.muted.toString().toRequestBody("text/plain".toMediaType()), "playbackRate" to edit.playbackRate.toString().toRequestBody("text/plain".toMediaType()), "overlayText" to edit.overlayText.toRequestBody("text/plain".toMediaType()), "sticker" to edit.sticker.toRequestBody("text/plain".toMediaType()), "filter" to edit.filter.toRequestBody("text/plain".toMediaType()), "textPosition" to edit.textPosition.toRequestBody("text/plain".toMediaType()), "soundId" to edit.soundId.toRequestBody("text/plain".toMediaType()), "soundTitle" to edit.soundTitle.toRequestBody("text/plain".toMediaType())); val part = MultipartBody.Part.createFormData("video", file.name, file.asRequestBody("video/mp4".toMediaType())); ApiClient.service.uploadVideo("Bearer $current", part, fields); message = "Video uploaded successfully" } catch (error: Exception) { message = "Upload failed: ${error.message ?: "check your connection"}" } finally { loading = false; file.delete() } } }
-                });
+                2 -> MessagesScreen(padding, token!!, session, notificationConversation, consumeNotification)
+                3 -> ProfileDetailsScreen(padding, token!!, username, onUpdated = { updated -> session.updateUser(updated); username = session.username }, onLogout = { training.bind(null); SocketManager.disconnect(); session.clear(); token = null; entries.clear() })
+                4 -> CreatePostScreen(padding, token!!, username)
                 5 -> WorkoutScreen(padding, token!!, username)
                 6 -> EgymScreen(padding, token!!)
                 else -> MoreScreen(padding, token!!, username)
             }
         }
-    }
-}
-
-@Composable
-private fun LoginScreen(loading: Boolean, error: String, onLogin: (String, String) -> Unit) {
-    var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Cream).padding(28.dp), verticalArrangement = Arrangement.Center) {
-        Text("Fit", color = Color(0xFFA7D322), fontSize = 38.sp, fontWeight = FontWeight.Bold); Text("Tok", color = Ink, fontSize = 38.sp, fontWeight = FontWeight.Bold); Text("Your everyday fitness companion", color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(12.dp)); OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (error.isNotBlank()) Text(error, color = Coral, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)); Spacer(Modifier.height(18.dp)); Button(enabled = !loading && email.isNotBlank() && password.isNotBlank(), onClick = { onLogin(email, password) }, colors = ButtonDefaults.buttonColors(containerColor = Ink), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Connecting…" else "Sign in") }; Text("Use the same account as FitTok web.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
     }
 }
 
