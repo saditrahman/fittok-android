@@ -1,6 +1,7 @@
 package app.fittok.mobile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -118,35 +119,69 @@ fun MoreScreen(padding: PaddingValues, token: String, username: String) {
     var query by remember { mutableStateOf("") }
     var users by remember { mutableStateOf(emptyList<ApiUser>()) }
     var videos by remember { mutableStateOf(emptyList<VideoPost>()) }
+    var recipes by remember { mutableStateOf(emptyList<RecipeApi>()) }
     var selectedUser by remember { mutableStateOf<ApiUser?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
         TextButton(onClick = onBack) { Text("← More") }
         OutlinedTextField(query, { query = it }, label = { Text("Search FitTok") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Button(enabled = query.isNotBlank(), onClick = { scope.launch { users = runCatching { ApiClient.service.searchUsers(query) }.getOrDefault(emptyList()); videos = runCatching { ApiClient.service.searchVideos(query) }.getOrDefault(emptyList()) } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text("Search") }
+        Button(enabled = query.isNotBlank(), onClick = { scope.launch { val term = query.trim(); users = runCatching { ApiClient.service.searchUsers(term) }.getOrDefault(emptyList()); videos = runCatching { ApiClient.service.searchVideos(term) }.getOrDefault(emptyList()); recipes = runCatching { ApiClient.service.recipes("Bearer $token", search = term).recipes }.getOrDefault(emptyList()) } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk), modifier = Modifier.fillMaxWidth()) { Text("Search") }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text("People", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp)) }
-            items(users, key = { it._id }) { person ->
-                var following by remember(person._id) { mutableStateOf(false) }
-                var blocked by remember(person._id) { mutableStateOf(false) }
+            items(users, key = { it._id }) { person -> SearchPersonCard(token, person, onOpen = { selectedUser = person }) }
+            item { Text("Videos", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
+            items(videos) { video -> Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text(video.title, fontWeight = FontWeight.Bold); Text("@${video.author?.username ?: "community"}", color = ParityMuted); TextButton(onClick = { scope.launch { runCatching { ApiClient.service.reportVideo("Bearer $token", video._id, mapOf("reason" to "Inappropriate video")) } } }) { Text("Report video", color = Color(0xFFFF765E)) } } } }
+            item { Text("Recipes", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
+            items(recipes, key = { it._id }) { recipe ->
                 Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) { Text(person.displayName.ifBlank { person.username }, fontWeight = FontWeight.Bold); Text("@${person.username}", color = ParityMuted); TextButton(onClick = { selectedUser = person }) { Text("View profile") } }
-                            Button(onClick = { scope.launch { runCatching { ApiClient.service.followUser("Bearer $token", person._id) }.onSuccess { following = it["following"] ?: !following } } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk)) { Text(if (following) "Following" else "Follow") }
-                        }
-                        TextButton(onClick = { scope.launch { runCatching { ApiClient.service.blockUser("Bearer $token", person._id) }.onSuccess { blocked = it["blocked"] as? Boolean ?: !blocked } } }) { Text(if (blocked) "Unblock" else "Block", color = Color(0xFFFF765E)) }
+                    Column(Modifier.padding(12.dp)) {
+                        if (recipe.imageUrl.isNotBlank()) SubcomposeAsyncImage(model = recipe.imageUrl, contentDescription = recipe.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(150.dp))
+                        Text(recipe.title, fontWeight = FontWeight.Bold)
+                        Text("${recipe.calories.toInt()} kcal", color = ParityMuted, fontSize = 12.sp)
                     }
                 }
             }
-            item { Text("Videos", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
-            items(videos) { video -> Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text(video.title, fontWeight = FontWeight.Bold); Text("@${video.author?.username ?: "community"}", color = ParityMuted); TextButton(onClick = { scope.launch { runCatching { ApiClient.service.reportVideo("Bearer $token", video._id, mapOf("reason" to "Inappropriate video")) } } }) { Text("Report video", color = Color(0xFFFF765E)) } } } }
         }
     }
     selectedUser?.let { person -> PublicProfileDialog(token, person, onDismiss = { selectedUser = null }, onReport = { scope.launch { runCatching { ApiClient.service.reportUser("Bearer $token", person._id, mapOf("reason" to "Inappropriate profile")) }; selectedUser = null } }) }
 }
 
-@Composable fun PublicProfileDialog(token: String, person: ApiUser, onDismiss: () -> Unit, onReport: (() -> Unit)? = null) { var profile by remember(person.username) { mutableStateOf<PublicProfileResponse?>(null) }; var workouts by remember(person.username) { mutableStateOf(emptyList<WorkoutSessionApi>()) }; LaunchedEffect(person.username) { profile = runCatching { ApiClient.service.profile("Bearer $token", person.username) }.getOrNull(); workouts = runCatching { ApiClient.service.publicWorkouts(person.username).sessions }.getOrDefault(emptyList()) }; val user = profile?.user ?: person; AlertDialog(onDismissRequest = onDismiss, title = { Text("@${user.username}") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { if (user.coverPhoto.isNotBlank()) SubcomposeAsyncImage(model = user.coverPhoto, contentDescription = "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(120.dp)); if (user.avatar.isNotBlank()) SubcomposeAsyncImage(model = user.avatar, contentDescription = "Profile photo", modifier = Modifier.size(72.dp)); Text(user.displayName.ifBlank { user.username }, fontWeight = FontWeight.Bold, fontSize = 20.sp); if (user.bio.isNotBlank()) Text(user.bio, color = ParityMuted); Text("${user.followers.size} followers · ${user.following.size} following", color = ParityMuted); Text("${profile?.videos?.size ?: 0} public videos", color = ParityMuted); Text("${workouts.size} public workouts", color = ParityMuted); profile?.videos?.take(3)?.forEach { video -> Text("• ${video.title}", color = ParityMuted, fontSize = 12.sp) } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }, dismissButton = { onReport?.let { report -> TextButton(onClick = report) { Text("Report", color = Color(0xFFFF765E)) } } }) }
+@Composable
+private fun SearchPersonCard(token: String, person: ApiUser, onOpen: () -> Unit) {
+    var profile by remember(person._id) { mutableStateOf<PublicProfileResponse?>(null) }
+    var following by remember(person._id) { mutableStateOf(false) }
+    var blocked by remember(person._id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(person._id) { profile = runCatching { ApiClient.service.profile("Bearer $token", person.username) }.getOrNull() }
+    val user = profile?.user ?: person
+    Card(colors = CardDefaults.cardColors(containerColor = ParityMint), modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (user.coverPhoto.isNotBlank()) SubcomposeAsyncImage(model = user.coverPhoto, contentDescription = "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(82.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                if (user.avatar.isNotBlank()) SubcomposeAsyncImage(model = user.avatar, contentDescription = "Profile photo", modifier = Modifier.size(52.dp))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(user.displayName.ifBlank { user.username }, fontWeight = FontWeight.Bold)
+                    Text("@${user.username}", color = ParityMuted, fontSize = 12.sp)
+                    if (user.bio.isNotBlank()) Text(user.bio, color = ParityMuted, fontSize = 12.sp, maxLines = 2)
+                }
+                TextButton(onClick = onOpen) { Text("View profile") }
+            }
+            profile?.videos?.take(3)?.let { publicVideos ->
+                if (publicVideos.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    publicVideos.forEach { video ->
+                        if (video.thumbnail.isNotBlank()) SubcomposeAsyncImage(model = video.thumbnail, contentDescription = video.title, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 78.dp, height = 54.dp))
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { scope.launch { runCatching { ApiClient.service.followUser("Bearer $token", person._id) }.onSuccess { following = it["following"] ?: !following } } }, colors = ButtonDefaults.buttonColors(containerColor = ParityInk)) { Text(if (following) "Following" else "Follow") }
+                TextButton(onClick = { scope.launch { runCatching { ApiClient.service.blockUser("Bearer $token", person._id) }.onSuccess { blocked = it["blocked"] as? Boolean ?: !blocked } } }) { Text(if (blocked) "Unblock" else "Block", color = Color(0xFFFF765E)) }
+            }
+        }
+    }
+}
+
+@Composable fun PublicProfileDialog(token: String, person: ApiUser, onDismiss: () -> Unit, onReport: (() -> Unit)? = null) { var profile by remember(person.username) { mutableStateOf<PublicProfileResponse?>(null) }; var workouts by remember(person.username) { mutableStateOf(emptyList<WorkoutSessionApi>()) }; var isOwnProfile by remember(person.username) { mutableStateOf(false) }; LaunchedEffect(person.username) { val current = runCatching { ApiClient.service.me("Bearer $token").user }.getOrNull(); profile = runCatching { ApiClient.service.profile("Bearer $token", person.username) }.getOrNull(); val user = profile?.user ?: person; isOwnProfile = current?._id == user._id; workouts = if (isOwnProfile) runCatching { ApiClient.service.publicWorkouts(person.username).sessions }.getOrDefault(emptyList()) else emptyList() }; val user = profile?.user ?: person; AlertDialog(onDismissRequest = onDismiss, title = { Text("@${user.username}") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { if (user.coverPhoto.isNotBlank()) SubcomposeAsyncImage(model = user.coverPhoto, contentDescription = "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(120.dp)); if (user.avatar.isNotBlank()) SubcomposeAsyncImage(model = user.avatar, contentDescription = "Profile photo", modifier = Modifier.size(72.dp)); Text(user.displayName.ifBlank { user.username }, fontWeight = FontWeight.Bold, fontSize = 20.sp); if (user.bio.isNotBlank()) Text(user.bio, color = ParityMuted); Text("${user.followers.size} followers · ${user.following.size} following", color = ParityMuted); Text("${profile?.videos?.size ?: 0} public videos", color = ParityMuted); if (isOwnProfile) Text("${workouts.size} workouts", color = ParityMuted); profile?.videos?.take(3)?.forEach { video -> Text("• ${video.title}", color = ParityMuted, fontSize = 12.sp) } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }, dismissButton = { onReport?.let { report -> TextButton(onClick = report) { Text("Report", color = Color(0xFFFF765E)) } } }) }
 
 @Composable private fun NotificationsScreen(padding: PaddingValues, token: String, onBack: () -> Unit) { var notifications by remember { mutableStateOf(emptyList<NotificationApi>()) }; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { notifications = runCatching { ApiClient.service.notifications("Bearer $token") }.getOrDefault(emptyList()); runCatching { ApiClient.service.markNotificationsRead("Bearer $token") } }; Column(Modifier.fillMaxSize().padding(padding)) { TextButton(onClick = onBack) { Text("← More") }; LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { item { Text("Notifications", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ParityInk) }; if (notifications.isEmpty()) item { Text("You’re all caught up.", color = ParityMuted) }; items(notifications, key = { it._id }) { notification -> Card(colors = CardDefaults.cardColors(containerColor = if (notification.read) Color.White else ParityMint), modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("${notification.sender?.displayName ?: "FitTok"} ${notification.message.ifBlank { notification.type }}", Modifier.weight(1f)); TextButton(onClick = { scope.launch { runCatching { ApiClient.service.markNotificationRead("Bearer $token", notification._id) }; notifications = notifications.map { if (it._id == notification._id) it.copy(read = true) else it } } }) { Text("Read") }; TextButton(onClick = { scope.launch { runCatching { ApiClient.service.deleteNotification("Bearer $token", notification._id) }; notifications = notifications.filterNot { it._id == notification._id } } }) { Text("×") } } } } } } }
 

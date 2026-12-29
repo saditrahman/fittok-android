@@ -126,7 +126,7 @@ interface FitTokApi {
     @retrofit2.http.PUT("users/me/preferences") suspend fun savePreferences(@retrofit2.http.Header("Authorization") auth: String, @Body preferences: UserPreferences): UserPreferences
     @POST("twilio/video-token") suspend fun twilioVideoToken(@retrofit2.http.Header("Authorization") auth: String, @Body request: Map<String, String>): TwilioTokenResponse
     @POST("workouts/sessions") suspend fun saveEgym(@retrofit2.http.Header("Authorization") auth: String, @Body request: EgymSessionRequest): WorkoutSessionApi
-    @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null): RecipeFeedResponse
+    @GET("recipes/feed") suspend fun recipes(@retrofit2.http.Header("Authorization") auth: String? = null, @Query("search") search: String = ""): RecipeFeedResponse
     @POST("recipes") suspend fun createRecipe(@retrofit2.http.Header("Authorization") auth: String, @Body request: RecipeCreateRequest): RecipeApi
     @PUT("recipes/{id}") suspend fun updateRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String, @Body request: RecipeUpdateRequest): RecipeApi
     @DELETE("recipes/{id}") suspend fun deleteRecipe(@retrofit2.http.Header("Authorization") auth: String, @Path("id") id: String): Map<String, String>
